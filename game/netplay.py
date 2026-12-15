@@ -9,6 +9,7 @@ BITS = {name: 1 << idx for idx, name in enumerate(KEYS)}
 # The bridge packs two 11-bit masks into one JS number. MORE indicates that
 # this packet also confirms later simulated frames. Drain these before rendering.
 MORE = 1 << 23
+CATCH_UP = 1 << 24
 HELD = BITS["left"] | BITS["right"] | BITS["basic"]
 
 
@@ -115,6 +116,11 @@ class Match:
 
     def tick(self, game):
         self.leaving = max(0, self.leaving - 1)
+        if self.exchange(game):
+            # One extra fixed step, never a second render or a repeated keydown.
+            self.exchange(game)
+
+    def exchange(self, game):
         keys = set(game.actions) | (game.held & {"left", "right", "basic"})
         mine = sum(BITS[k] for k in keys)
         data = self.bridge.heresyStep(mine)
@@ -134,6 +140,7 @@ class Match:
                 break
             data = self.bridge.heresyStep(-1)
         self.advance(game, mine, confirmed)
+        return bool(data & CATCH_UP)
 
     def advance(self, game, mine, confirmed):
         # The input just sampled belongs to the newest frame. Acknowledgements

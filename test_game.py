@@ -736,3 +736,18 @@ class RollbackTests(unittest.TestCase):
         g.net.advance(g, 0, [(retry,retry),(0,0)])
         self.assertEqual(g.fight.scene, "intro")
         self.assertFalse(g.net.votes)
+
+    def test_slow_client_uses_extra_tick_without_repeating_skill(self):
+        from netplay import BITS, CATCH_UP
+        g = self.make_game(101)
+        sent = []
+        class Bridge:
+            def heresyStep(self, mask):
+                sent.append(mask)
+                return (2 + mask) | CATCH_UP
+        g.net.bridge = Bridge()
+        g.actions.append('skill')
+        g.held.add('right')
+        g.tick()
+        self.assertEqual(sent, [BITS['right'] | BITS['skill'], BITS['right']])
+        self.assertEqual(g.fight.frames, 2)

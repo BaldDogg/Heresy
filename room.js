@@ -469,7 +469,10 @@
       if (!this.remote.length || !this.local.length) return 1;
       const mine = this.local.shift(), other = this.remote.shift();
       const more = this.local.length && this.remote.length ? (1 << 23) : 0;
-      return more + 2 + (this.host ? mine+2048*other : other+2048*mine);
+      // If the other simulation is already several ticks ahead even after
+      // transit, consume one extra tick per six updates until clocks converge.
+      const catchUp = this.remote.length > 2 && !this.local.length && this.sent % 6 === 0;
+      return (catchUp ? 1 << 24 : 0) + more + 2 + (this.host ? mine+2048*other : other+2048*mine);
     }
     close() {
       clearTimeout(this.connectTimer);
