@@ -431,24 +431,7 @@ def advance(f):
 
 @lru_cache(None)
 def portrait():
-    # Original 24-pixel office robot.
-    im = surf(24, 24)
-    im.fill("#282445")
-    for i in range(24):
-        line(im, (34 + i, 37 + i, 70 + i), (0, i), (24, i))
-    for x in (4, 18):
-        pg.draw.rect(im, "#148b98", (x, 9, 3, 7))
-    pg.draw.rect(im, INK, (6, 6, 13, 12))
-    pg.draw.rect(im, CYAN, (7, 7, 11, 9))
-    pg.draw.rect(im, "#20203a", (8, 9, 9, 5))
-    for x in (9, 14):
-        pg.draw.rect(im, GOLD, (x, 10, 2, 3))
-    line(im, WHITE, (12, 6), (12, 4))
-    diamond(im, RED, 12, 3, 2)
-    poly(im, INK, (1, 24), (5, 18), (18, 18), (23, 24))
-    poly(im, WHITE, (8, 18), (16, 18), (12, 24))
-    diamond(im, RED, 12, 21, 1, 3)
-    return im
+    return pg.image.load(str(ROOT / "assets" / "colleague.png")).convert()
 
 
 def notice(s, f):
@@ -457,7 +440,7 @@ def notice(s, f):
     x = 24 if f.p.x + f.b.x >= 640 else 824
     y = 154
     frame(s, x, y, 432, 115, "#20162e", "#ff9974", 8)
-    s.blit(pg.transform.scale(portrait(), (94, 94)), (x + 10, y + 10))
+    s.blit(portrait(), (x + 10, y + 10))
     text(s, "РАБОЧИЙ ЧАТ", x + 119, y + 21, 15, GOLD, "left")
     text(s, "Ребят, займитесь работой,", x + 119, y + 47, 19, WHITE, "left")
     text(s, "пожалуйста.", x + 119, y + 69, 19, WHITE, "left")
