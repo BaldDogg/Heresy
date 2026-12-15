@@ -3,7 +3,7 @@
   const box = document.getElementById('room');
   const area = document.getElementById('roomActions');
   const msg = document.getElementById('roomState');
-  const names = ['Шай-Хулуд', 'Император', 'Хорус'];
+  const names = ['Шай-Хулуд', 'Император', 'Хорус', 'Кёрз', 'Лоргар', 'Лев', 'Сангвиний', 'Феррус Манус', 'Фулгрим', 'Леман Русс', 'Магнус', 'Рогал Дорн', 'Пертурабо', 'Джагатай', 'Мортарион', 'Вулкан', 'Коракс', 'Ангрон', 'Жиллиман', 'Альфарий'];
   // Each player may lead by 45 frames. A full history spans both leads,
   // including a short switch between the direct and the backup connection.
   const MAX_LEAD = 45, HISTORY = 96;
@@ -77,10 +77,10 @@
   async function roomKeys(code) {
     const raw = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2',false,['deriveBits']);
     const bits = new Uint8Array(await crypto.subtle.deriveBits({
-      name:'PBKDF2',salt:enc.encode('heresy-duel-v4'),iterations:180000,hash:'SHA-256'
+      name:'PBKDF2',salt:enc.encode('heresy-duel-v5'),iterations:180000,hash:'SHA-256'
     },raw,384));
     const key = await crypto.subtle.importKey('raw',bits.slice(16),'AES-GCM',false,['encrypt','decrypt']);
-    return {prefix:'heresy4/'+hex(bits.slice(0,16))+'/',key};
+    return {prefix:'heresy5/'+hex(bits.slice(0,16))+'/',key};
   }
   async function seal(key, value) {
     const iv = random(12);
@@ -346,7 +346,7 @@
       this.tried = true;
       try {
         const pc = this.createRTC();
-        this.attach(pc.createDataChannel('duel-v4',{ordered:true}));
+        this.attach(pc.createDataChannel('duel-v5',{ordered:true}));
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         this.publish('rtc',{sdp:offer.sdp});
@@ -370,7 +370,7 @@
       }
     }
     attach(dc) {
-      if (this.dc || dc.label !== 'duel-v4' || this !== current) return dc.close();
+      if (this.dc || dc.label !== 'duel-v5' || this !== current) return dc.close();
       this.dc = dc;
       dc.onopen = () => {this.lastDirect = performance.now(); this.transport();};
       dc.onmessage = ({data}) => {
@@ -393,7 +393,7 @@
       if (this.joined) return;
       this.joined = true;
       this.startedAt = this.last = performance.now();
-      setup = (this.host ? 100 : 200) + this.first*10 + this.second;
+      setup = (this.host ? 10000 : 20000) + this.first*100 + this.second;
       box.hidden = true;
       document.getElementById('canvas').focus();
     }
@@ -510,11 +510,38 @@
     } else stats.hidden = !stats.hidden;
   },true);
   window.addEventListener('pagehide',stop);
+  // Keep the room field usable if SDL restores focus to the game canvas.
+  window.addEventListener('paste', e => {
+    if (box.hidden) return;
+    const field = area.querySelector('input');
+    const digits = e.clipboardData?.getData('text/plain').replace(/[^0-9]/g, '');
+    if (field && digits?.length === 8) {
+      field.value = digits;
+      field.focus();
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },true);
   for(const key of ['keydown','keyup','keypress']){
     window.addEventListener(key, e=>{
       if(box.hidden)return;
       if(e.key==='Escape'){if(key==='keydown')back();e.preventDefault();}
-      else if(e.target.tagName==='INPUT' && e.key==='Enter' && key==='keydown') e.target.onkeydown(e);
+      else if (key==='keydown' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const field=area.querySelector('input');
+        if (field && (e.key==='Enter' || /^\d$/.test(e.key) || e.key==='Backspace')) {
+          e.preventDefault();
+          field.focus();
+          if (e.key==='Enter') field.onkeydown(e);
+          else {
+            const start=field.selectionStart, end=field.selectionEnd;
+            const remove=e.key==='Backspace';
+            if (remove || field.value.length<8 || end>start) {
+              field.setRangeText(remove ? '' : e.key,
+                remove && start===end ? Math.max(0,start-1) : start, end, 'end');
+            }
+          }
+        }
+      }
       e.stopImmediatePropagation();
     },true);
   }

@@ -29,6 +29,14 @@ from warmaster import VIOLET
 NAMES = {"worm": "ШАЙ-ХУЛУД", "emperor": "ИМПЕРАТОР ЧЕЛОВЕЧЕСТВА", "horus": "ХОРУС"}
 COLORS = {"worm": CYAN, "emperor": GOLD, "horus": VIOLET}
 MOVES = {"worm": "ВЕЛИКИЙ ГЛОТОК", "emperor": "СУД ИМПЕРАТОРА", "horus": "ОКО УЖАСА"}
+from legions import PROFILES
+from regalia import champion
+from echoes import ECHO, duel
+for key, data in PROFILES.items():
+    NAMES[key]=data[0].upper()
+    COLORS[key]=data[4]
+    MOVES[key]=data[5]
+
 LENGTH = {"intro": 420, "arrival": 300, "finish": 342}
 CUES = {
     "intro": {
@@ -115,7 +123,9 @@ def portal(s, x, y, r, t):
 def actor(s, key, x, y, t, z=1, face=1, pose="idle"):
     if z < 0.04:
         return
-    if key == "worm":
+    if key in PROFILES:
+        champion(s,key,x,y,t,z,face,pose=pose)
+    elif key == "worm":
         for i in range(9, 0, -1):
             segment(
                 s,
@@ -252,6 +262,9 @@ def finish(s, winner, victim, j, t):
     if j < 90:
         splash(s, winner, j / 90)
         return
+    if (winner,victim) in ECHO or winner in PROFILES:
+        duel(s,winner,victim,j,t)
+        return
     tint(s, BLACK, 125)
     q = smooth((j - 126) / 81)
     hit = clamp((j - 210) / 50, 0, 1)
@@ -347,7 +360,7 @@ def draw(s, f):
     j = f.cut
     t = j / 60
     if f.scene == "intro":
-        if "horus" in f.pair and not f.direct:
+        if f.expanded or ("horus" in f.pair and not f.direct):
             tint(s, "#280e35", 110)
             for i, key in enumerate(f.pair):
                 face = 1 - 2*i
@@ -359,10 +372,23 @@ def draw(s, f):
         else:
             opening(s, j, t)
     elif f.scene == "arrival":
-        arrival(s, j, t)
+        if f.expanded:
+            extra=next(k for k in ("horus","emperor","worm") if k not in f.pair)
+            for i,key in enumerate(f.pair):
+                actor(s,key,111+418*i,212,t,1.21,1-2*i,"wind")
+            portal(s,320,171,140*smooth(j/90),t)
+            actor(s,extra,320,187-280*(1-smooth((j-55)/105)),t,1.9,1,"strike")
+            sparks(s,320,225,t,80,COLORS[extra])
+        else:
+            arrival(s, j, t)
     elif f.scene == "finish":
         finish(s, f.winner, f.victim, j, t)
     f.fx.draw(s)
+
+
+def text_width(title):
+    from interface import font
+    return font(23).size(title)[0]//2+24
 
 
 def overlay(s, f):
@@ -372,7 +398,7 @@ def overlay(s, f):
     caption = ""
     color = GOLD
     if f.scene == "intro":
-        top = "СОЛЬ-9    /    ОРБИТА" if j < 88 else "ВЫСАДКА ИМПЕРИУМА"
+        top = "АРРАКИС    /    ОРБИТА" if j < 88 else "ВЫСАДКА ИМПЕРИУМА"
         if j < 88:
             caption = "Местная фауна не ответила на ультиматум."
         elif j < 188:
@@ -383,7 +409,7 @@ def overlay(s, f):
             top = "ДУЭЛЬ"
             text(s, "VS", 640, 357, 56, WHITE)
             caption = "ШАЙ-ХУЛУД     ×     ИМПЕРАТОР ЧЕЛОВЕЧЕСТВА" if j < 380 else "В БОЙ!"
-        if "horus" in f.pair and not f.direct:
+        if f.expanded or ("horus" in f.pair and not f.direct):
             top = "ДУЭЛЬ   /   АРРАКИС"
             text(s, "VS", 640, 357, 56, WHITE)
             caption = "    ×    ".join(NAMES[k] for k in f.pair)
@@ -392,7 +418,10 @@ def overlay(s, f):
     elif f.scene == "arrival":
         top = "СБОЙ СВЯЗИ    /    ТРЕТИЙ СИГНАЛ"
         color = VIOLET
-        if j < 91:
+        if f.expanded:
+            extra=next(k for k in ("horus","emperor","worm") if k not in f.pair)
+            caption="На арену выходит "+NAMES[extra]+"!" if j<175 else "Трое на арене. Останется только один."
+        elif j < 91:
             caption = "Обнаружен разрыв в пространстве."
         elif j < 208:
             caption = "Хорус: «Батя, ты чем занят вообще?»"
@@ -404,6 +433,10 @@ def overlay(s, f):
         top = "ФАТАЛИТИ"
         color = COLORS[f.winner]
         caption = MOVES[f.winner]
+        if (f.winner,f.victim) in ECHO:
+            place,_,line_text,ending=ECHO[f.winner,f.victim]
+            top=place+"    /    ИНАЯ ИСТОРИЯ"
+            caption = "«"+line_text+"»" if j<258 else ending
         if j < 90:
             text(s, "ФАТАЛИТИ", 943, 342, 58, color)
             text(s, MOVES[f.winner], 943, 406, 30)
@@ -417,7 +450,7 @@ def overlay(s, f):
             else:
                 text(s, name, 315, 391, 58)
     text(s, top, 640, 49, 23, color)
-    ornament(s, 640, 48, 238, color)
+    ornament(s, 640, 48, max(238,text_width(top)), color)
     text(s, caption, 640, 661, 29, WHITE)
     text(s, "Enter   •   пропустить", 640, 701, 15, "#baaac4")
 
@@ -437,11 +470,11 @@ def advance(f):
             "ice" if f.winner == "worm" else "gold" if f.winner == "emperor" else "hit",
             1.8,
         )
-        f.fx.audio.play({"worm": "crunch", "emperor": "strike", "horus": "wave"}[f.winner])
+        f.fx.audio.play({"worm": "crunch", "emperor": "strike", "horus": "wave", "curze":"strike"}.get(f.winner,"pulse"))
     if f.scene == "arrival" and f.cut == 91:
         f.fx.shake = 5
         f.fx.burst(320, G, 99, force=2)
-    short = f.scene == "intro" and "horus" in f.pair and not f.direct
+    short = f.scene == "intro" and (f.expanded or ("horus" in f.pair and not f.direct))
     if f.cut >= (144 if short else LENGTH[f.scene]):
         f.skip()
 

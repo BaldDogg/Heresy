@@ -22,7 +22,7 @@ class Checkpoint:
         f = self.fight = game.fight
         self.votes = votes.copy()
         self.states = []
-        for obj in (f, f.p, f.b, f.h, f.bot, f.supplies, f.supplies.box, f.fx):
+        for obj in dict.fromkeys((f, f.p, f.b, f.h, f.bot, f.supplies, f.supplies.box, f.fx, *f.roster.values())):
             if obj is None:
                 continue
             state = vars(obj).copy()
@@ -71,8 +71,10 @@ class Match:
     def __init__(self, game, bridge, code):
         from main import SIDES
         self.bridge = bridge
-        self.index = code // 100 - 1
-        game.first, game.second = SIDES[code // 10 % 10], SIDES[code % 10]
+        # Legacy codes remain useful for saved matches and regression tests.
+        radix = 100 if code>=10000 else 10
+        self.index = code // (radix*radix) - 1
+        game.first, game.second = SIDES[code // radix % radix], SIDES[code % radix]
         game.duel, game.direct = True, False
         self.wait = self.leaving = 0
         self.votes = set()
@@ -199,7 +201,7 @@ class Match:
                 axis = int(bool(mask & BITS["right"])) - int(bool(mask & BITS["left"]))
                 actions = [attack for key, attack in BINDINGS[side].items() if mask & BITS[key]]
                 inputs[side] = axis, actions
-            f.update(*inputs["worm"], *inputs["emperor"], *inputs["horus"])
+            f.update(*inputs["worm"], *inputs["emperor"], *inputs["horus"], extras=inputs)
 
     def overlay(self, game):
         if self.leaving:

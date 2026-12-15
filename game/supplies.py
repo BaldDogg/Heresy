@@ -15,7 +15,7 @@ class Delivery:
         self.age = 0
         self.landed = False
 
-    def tick(self, p, b, fx, horus=None):
+    def tick(self, p, b, fx, horus=None, roster=None):
         self.age += STEP
         if not self.landed:
             self.x = self.target + 15 * sin(self.age * 3.1)
@@ -27,6 +27,10 @@ class Delivery:
         units = [(p, 500, 75, 38), (b, 1000, 150, 49)]
         if horus:
             units.append((horus, horus.maximum, round(horus.maximum * 0.15), 52))
+        if roster:
+            for unit in roster.values():
+                if unit not in (p, b, horus):
+                    units.append((unit,unit.maximum,round(unit.maximum*.15),52))
         for unit, limit, amount, h in units:
             if unit is p and p.buried:
                 continue
@@ -95,11 +99,11 @@ class Supplies:
         self.box = None
         self.count = 0
 
-    def update(self, frames, p, b, fx, horus=None):
+    def update(self, frames, p, b, fx, horus=None, roster=None):
         if frames >= 240 and (frames - 240) % 720 == 0:
             x = (302, 469, 165, 385, 230, 535, 110)[self.count % 7]
             self.box = Delivery(x)
             self.count += 1
             fx.audio.play("drop")
-        if self.box and not self.box.tick(p, b, fx, horus):
+        if self.box and not self.box.tick(p, b, fx, horus, roster):
             self.box = None

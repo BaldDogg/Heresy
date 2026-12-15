@@ -71,17 +71,17 @@ async function wait(test) {
 }
 async function run() {
   const a = player(), b = player();
-  a.heresyLobby(2); b.heresyLobby(0);
+  a.heresyLobby(19); b.heresyLobby(0);
   a.get('Создать комнату').onclick();
   await wait(()=>a.get('strong'));
   const code = a.get('strong').textContent;
   assert.match(code,/^\d{8}$/);
   b.get('input').value = code;
   b.get('Войти').onclick();
-  await wait(()=>b.get('Император'));
-  assert.ok(!b.get('Хорус'));
-  b.get('Император').onclick();
-  await wait(()=>a.heresyPoll() === 121 && b.heresyPoll() === 221);
+  await wait(()=>b.get('Магнус'));
+  assert.ok(!b.get('Альфарий'));
+  b.get('Магнус').onclick();
+  await wait(()=>a.heresyPoll() === 11910 && b.heresyPoll() === 21910);
   if (RTC) await wait(()=>a.route() === 'WebRTC' && b.route() === 'WebRTC');
   console.log('Connected:',a.route(),b.route());
   const left=[],right=[];

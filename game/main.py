@@ -50,7 +50,7 @@ REPLIES = ["ГРРРРРРРРРРРРРРРРР", "ХРУМ", "…"]
 import cinema
 from warmaster import Horus
 
-SIDES = ("worm", "emperor", "horus")
+from legions import SIDES, BASE, PROFILES, Champion, BIND
 
 
 def opponent(first, second):
@@ -84,6 +84,7 @@ class Fight:
 
     def reset_roster(self, triple):
         self.p, self.b = Worm(), King()
+        self.expanded = any(key in PROFILES for key in self.pair)
         self.triple = triple
         self.h = Horus() if triple or "horus" in self.pair else None
         self.bot = WormBot() if "worm" not in self.players else None
@@ -99,6 +100,21 @@ class Fight:
                 self.b.hp = 0
                 self.h.x = 513
             self.roster = {k:v for k,v in self.roster.items() if k in self.pair}
+        if self.expanded:
+            keys = self.pair
+            if triple:
+                keys += (next(k for k in ("horus","emperor","worm") if k not in keys),)
+            units = {"worm":self.p, "emperor":self.b, "horus":self.h}
+            for k, unit in units.items():
+                if unit and k not in keys:
+                    unit.hp = 0
+            self.roster = {k:Champion(k) if k in PROFILES else units[k] for k in keys}
+            for i, unit in enumerate(self.roster.values()):
+                pos = (134,513,320)[i]
+                if unit is self.p:
+                    for part in unit.tail:
+                        part[0] += pos-unit.x
+                unit.x, unit.face = pos, (-1 if i==1 else 1)
         self.b.human = "emperor" in self.players
         if self.h:
             self.h.human = "horus" in self.players
@@ -173,12 +189,12 @@ class Fight:
         if len(live) == 1:
             self.winner = live[0]
             self.victim = dead[-1] if dead else next(k for k in self.roster if k != self.winner)
-            self.result = {"worm": "win", "emperor": "loss", "horus": "horus"}[self.winner]
+            self.result = {"worm": "win", "emperor": "loss"}.get(self.winner, self.winner)
             self.show("finish")
-        elif not self.h and self.p.last >= 60 - 1e-8:
+        elif not self.expanded and not self.h and self.p.last >= 60 - 1e-8:
             self.show("arrival")
 
-    def update(self, axis=0, commands=(), other_axis=0, other_commands=(), h_axis=0, h_commands=()):
+    def update(self, axis=0, commands=(), other_axis=0, other_commands=(), h_axis=0, h_commands=(), extras=None):
         if self.scene:
             cinema.advance(self)
             return
@@ -226,10 +242,15 @@ class Fight:
         if h and h.hp and len(self.live()) > 1:
             manual_h = (h_axis, h_commands) if "horus" in self.players else None
             h.update(self.targets("horus"), self.t, self.fx, manual_h, speed if manual_h is not None else 1)
-        if h:
+        for name, unit in self.roster.items():
+            if name in PROFILES and unit.hp and len(self.live())>1:
+                manual = (extras or {}).get(name,(0,())) if name in self.players else None
+                unit.storm = p.storm if p.hp else 0
+                unit.update(self.targets(name),self.t,self.fx,manual,speed if manual is not None else 1)
+        if h or self.expanded:
             self.separate()
         if len(self.live()) > 1:
-            self.supplies.update(self.round_frames, p, b, self.fx, h)
+            self.supplies.update(self.round_frames, p, b, self.fx, h, self.roster)
         self.fx.audio.music(3 if h else b.phase)
         n = self.frames // 420
         sub = self.frames % 420
@@ -259,7 +280,10 @@ class Fight:
                 y = G - ((i * 137 + t * 78) % 207)
                 x = (i * 41 + t * 250 + 31 * sin(y * 0.02 + t * 6)) % W
                 line(s, "#ffe384", (x, y), (x + 3 + i % 12, y - 2))
-        for unit in (b, h, p):
+        for key, unit in self.roster.items():
+            if key in PROFILES and unit.hp:
+                unit.marks(s,t)
+        for unit in self.roster.values():
             if unit and unit.hp and unit.y < G:
                 w = 46 if unit.y > G - 95 else 27
                 pg.draw.ellipse(s, "#842335", (unit.x - w, G - 3, 2 * w, 7))
@@ -269,6 +293,9 @@ class Fight:
             b.draw(s, t)
         if p.hp:
             p.draw(s, t)
+        for key, unit in self.roster.items():
+            if key in PROFILES and unit.hp:
+                unit.draw(s,t)
         if self.supplies.box:
             self.supplies.box.draw(s, t)
         self.fx.draw(s)
@@ -347,6 +374,9 @@ BINDINGS = {
 }
 
 
+BINDINGS.update({name:{tag:tag for tag in BIND} for name in PROFILES})
+
+
 class Game:
     def __init__(self):
         pg.mixer.pre_init(22050, -16, 2, 512)
@@ -365,6 +395,7 @@ class Game:
         self.first = "worm"
         self.second = None
         self.net = None
+        self.pick_page = 0
         self.web = sys.platform == "emscripten"
         self.duel = False
         self.direct = False
@@ -416,15 +447,23 @@ class Game:
             else:
                 self.go("help" if self.sel == 1 else "audio")
         elif self.page == "setup":
-            if self.sel in (0, 1, 7):
-                other = opponent(self.first, self.second)
-                self.first = SIDES[(0, 1, 7).index(self.sel)]
-                self.second = opponent(self.first, other)
-            elif self.sel in (8, 9, 10):
-                selected = SIDES[self.sel - 8]
-                if selected == self.first:
-                    self.first = opponent(self.first, self.second)
-                self.second = selected
+            if self.sel in ui.SLOTS:
+                row, col = ui.selection_at(self.sel)
+                index = self.pick_page*5 + col
+                if index>=len(SIDES):
+                    return
+                key=SIDES[index]
+                if row==0:
+                    old=self.first
+                    self.first=key
+                    self.second=opponent(key,self.second if self.second!=key else old)
+                else:
+                    if key==self.first:
+                        self.first=opponent(key,self.second)
+                    self.second=key
+            elif self.sel in (16,17):
+                self.pick_page = (self.pick_page + (1 if self.sel==17 else -1)) % ((len(SIDES)+4)//5)
+                self.sel=0
             elif self.sel == 11:
                 if self.web:
                     import platform
@@ -475,6 +514,9 @@ class Game:
                             self.choose()
                     break
             return
+        if self.page=="setup" and e.type==pg.KEYDOWN and e.key in (pg.K_PAGEUP,pg.K_PAGEDOWN):
+            self.pick_page=(self.pick_page+(1 if e.key==pg.K_PAGEDOWN else -1))%((len(SIDES)+4)//5)
+            return
         if e.type in (pg.KEYDOWN, pg.KEYUP):
             action = SCAN.get(getattr(e, "scancode", 0), KEY.get(e.key))
         elif e.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP) and e.button == 1:
@@ -513,13 +555,14 @@ class Game:
             elif self.page != "menu":
                 self.go(self.parent)
         elif self.page == "setup" and action in ("up", "down", "left", "right"):
-            rows = ((0, 1, 7), (2, 3, 11), (8, 9, 10), (4, 5, 6))
+            rows = ui.SETUP_ROWS
+            if self.sel in (16,17): self.sel=0
             row, col = next((r, row.index(self.sel)) for r,row in enumerate(rows) if self.sel in row)
             if action in ("left", "right"):
-                col = (col + (1 if action == "right" else -1)) % 3
+                col = (col + (1 if action == "right" else -1)) % len(rows[row])
             else:
                 row = (row + (1 if action == "down" else -1)) % 4
-            self.sel = rows[row][col]
+            self.sel = rows[row][min(col,len(rows[row])-1)]
             self.audio.play("select")
         elif self.page == "webinfo":
             if action in ("enter", "special"):
@@ -558,7 +601,8 @@ class Game:
         elif self.net:
             self.net.tick(self)
         elif self.page == "fight":
-            self.fight.update(*self.read_side("worm"), *self.read_side("emperor"), *self.read_side("horus"))
+            self.fight.update(*self.read_side("worm"), *self.read_side("emperor"), *self.read_side("horus"),
+                              extras={k:self.read_side(k) for k in self.fight.players if k in PROFILES})
             self.actions.clear()
 
     def render(self):

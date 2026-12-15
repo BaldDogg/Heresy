@@ -9,6 +9,7 @@ from settings import (
     WHITE,
     clamp,
     diamond,
+    dot,
     line,
     middle,
     pg,
@@ -16,6 +17,15 @@ from settings import (
     surf,
 )
 from emperor import WARN
+from legions import SIDES, TITLES, PROFILES, HP, BIND, MOVES as SKILLS
+SETUP_ROWS = ((0,1,7,12,13),(2,3,11),(8,9,10,14,15),(4,5,6))
+SLOTS = SETUP_ROWS[0]+SETUP_ROWS[2]
+
+
+def selection_at(index):
+    row = 0 if index in SETUP_ROWS[0] else 2
+    return row,SETUP_ROWS[row].index(index)
+
 
 from background import mix
 
@@ -117,10 +127,13 @@ def buttons(page):
     if page == "webinfo":
         return [pg.Rect(474, 478, 332, 60)]
     if page == "setup":
-        rects = [None] * 12
-        for row, (ids,y,h) in enumerate((((0,1,7),110,137), ((2,3,11),271,58), ((8,9,10),391,88), ((4,5,6),537,61))):
+        rects = [None] * (18 if len(SIDES)>5 else 16)
+        for ids,y,h in zip(SETUP_ROWS,(101,311,416,568),(194,54,76,58)):
+            span=216 if len(ids)==5 else 360
             for col, idx in enumerate(ids):
-                rects[idx] = pg.Rect(127+346*col, y, 334, h)
+                rects[idx]=pg.Rect(105+span*col,y,span-10,h)
+        if len(SIDES)>5:
+            rects[16:]=[pg.Rect(44,160,50,73),pg.Rect(1186,160,50,73)]
         return rects
     return [
         pg.Rect(
@@ -148,7 +161,7 @@ def menu(s, page, selected, audio):
         ornament(s, 640, 172, 319, GOLD)
         frame(s, 325, 149, 630, 46, INK, "#ed8047", 14)
         text(s, "ШАЙ-ХУЛУД   ПРОТИВ   ИМПЕРАТОРА ЧЕЛОВЕЧЕСТВА", 640, 171, 22, WHITE)
-        text(s, "ПЛАНЕТА  СОЛЬ-9", 640, 663, 17, "#ffc391")
+        text(s, "20 БОЙЦОВ", 640, 663, 17, "#ffc391")
         ornament(s, 640, 663, 108, "#bc675a")
     else:
         shade(s, 164)
@@ -174,10 +187,11 @@ def menu(s, page, selected, audio):
                     s,
                     st,
                     (268, 410, 580, 785, 987)[i],
-                    190 + j * 36,
+                    185 + j * 33,
                     19,
                     GOLD if not j else CYAN if i < 2 else WHITE,
                 )
+        text(s,"Остальные примархи    •    F, Пробел, E — атаки     Q — защита     C — особый приём",640,446,17,CYAN)
         line(s, "#784059", (222, 463), (1058, 463), 2)
         text(s, "Гнев и обвал пробивают песок. Через секунду под землёй опасна и волна.", 640, 490, 20, GOLD)
         text(
@@ -280,6 +294,8 @@ def icon(i):
 
 
 def hud(s, f):
+    if f.expanded:
+        return legion_hud(s,f)
     p, b = f.p, f.b
     def owner(key):
         if f.online:
@@ -388,47 +404,90 @@ def setup(s, g):
         frame(s,*r,"#ffb23f",WHITE)
         text(s,"Назад",640,r.centery,23,INK,shadow=False)
         return
-    frame(s,88,26,1104,668,"#21152f","#f3994b",23)
-    text(s,"ВЫБЕРИ БОЙЦА",640,70,34,GOLD)
-    ornament(s,640,70,188,GOLD)
-    sides=("worm","emperor","horus")
-    titles=("Шай-Хулуд","Император","Хорус")
+    frame(s,28,17,1224,688,"#1d122b","#f3994b",23)
+    text(s,"ВЫБЕРИ БОЙЦА",640,57,32,GOLD)
+    ornament(s,640,57,190,GOLD)
     second=g.second if g.second and g.first!=g.second else ("emperor" if g.first=="worm" else "worm")
-    active = {(0,1,7)[sides.index(g.first)], 3 if g.duel else 2, 8+sides.index(second)}
-    text(s,"ИГРОК 2" if g.duel else "СОПЕРНИК   •   ИИ",640,361,20,CYAN)
+    text(s,"ИГРОК 1   /   "+TITLES[g.first].upper(),109,79,16,CYAN,"left")
+    if len(SIDES)>5:
+        text(s,f"PgUp   {g.pick_page+1} / {(len(SIDES)+4)//5}   PgDn",1170,79,16,WHITE,"right")
+    text(s,("ИГРОК 2" if g.duel else "СОПЕРНИК   •   ИИ")+"   /   "+TITLES[second].upper(),109,391,18,CYAN,"left")
+    active = 3 if g.duel else 2
     for i,r in enumerate(buttons("setup")):
-        focused = i==g.sel
-        chosen = i in active
-        button = i in (4,5,6,11)
-        bg = "#ffb23f" if button and focused else "#15404c" if chosen else "#432549" if i==11 else "#2f1e40"
-        edge = WHITE if focused else CYAN if chosen else "#da87ff" if i==11 else "#9a5f73"
-        frame(s,*r,bg,edge,11)
-        if focused:
-            diamond(s,GOLD if not button else INK,r.x+16,r.centery,4,7)
-        if i in (0,1,7,8,9,10):
-            top=i<8
-            col=(0,1,7).index(i) if top else i-8
-            key=sides[col]
-            if top:
+        focused=i==g.sel
+        if i in SLOTS:
+            row,col=selection_at(i)
+            num=g.pick_page*5+col
+            if num>=len(SIDES):
+                continue
+            key=SIDES[num]
+            selected=key==(g.first if not row else second)
+            edge=WHITE if focused else CYAN if selected else "#794c6d"
+            frame(s,*r,"#15404c" if selected else "#30203e",edge,10)
+            if not row:
                 old=s.get_clip()
-                s.set_clip(r.inflate(-12,-10))
-                actor(s,key,r.x+77,r.centery+3,g.time,1.08 if not col else 0.96,1 if not col else -1)
+                s.set_clip((r.x+6,r.y+4,r.w-12,112))
+                for k in range(10,0,-1):
+                    dot(s,mix("#15404c" if selected else "#30203e",COLORS[key],.027*(11-k)),r.centerx,r.y+68,7*k)
+                actor(s,key,r.centerx,r.y+76,g.time if selected else 0,1.14 if key!="worm" else 1,1 if col<3 else -1)
                 s.set_clip(old)
-            tx=r.x+(154 if top else 45)
-            text(s,titles[col],tx,r.centery-(23 if top else 12),23,COLORS[key],"left")
-            text(s,("500 ОЗ","1000 ОЗ","760 ОЗ")[col],tx,r.centery+(7 if top else 16),16,WHITE,"left")
-            if top:
-                text(s,("Засады","Контроль","Натиск")[col],tx,r.centery+35,16,"#efb89c","left")
-            if chosen:
-                diamond(s,CYAN,r.right-21,r.y+20,5,7)
+                line(s,edge,(r.x+6,r.y+116),(r.right-7,r.y+116))
+                title=PROFILES[key][1] if key in PROFILES else ("Арракис","Человечество","XVI · Сыны Хоруса")[col]
+                text(s,title,r.centerx,r.y+170,14,WHITE)
+            ty=r.y+(139 if not row else 23)
+            text(s,TITLES[key],r.centerx,ty,21,COLORS[key])
+            if row:
+                text(s,f"{HP[key]} ОЗ",r.centerx,r.y+53,16,WHITE)
+            if selected:
+                diamond(s,CYAN,r.x+17,r.y+17,5,8)
+            if focused:
+                diamond(s,WHITE,r.right-16,r.y+17,4,7)
         else:
-            title={2:"Против ИИ",3:"На одной клавиатуре",11:"Онлайн по коду",4:"Дуэль",5:"Бой втроём",6:"Назад"}[i]
+            title={2:"Против ИИ",3:"На одной клавиатуре",11:"Онлайн по коду",4:"Дуэль",5:"Бой втроём",6:"Назад",16:"‹",17:"›"}[i]
+            bg="#ffb23f" if focused else "#15404c" if i==active else "#452657" if i==11 else "#2f1e40"
+            frame(s,*r,bg,WHITE if focused else CYAN if i==active else "#9a5f73",10)
             text(s,title,r.centerx,r.centery,21,INK if focused else WHITE,shadow=not focused)
-    extra=next(k for k in sides if k not in (g.first,second))
-    hint="В бою втроём к вам присоединится "+titles[sides.index(extra)]+" под управлением ИИ. У Хоруса 600 ОЗ."
-    text(s,hint,640,509,17,"#efb89c")
-    text(s,"Игрок 1    WASD · F · Пробел · E · Q · C" + ("         Игрок 2    Стрелки · J · K · L · U · I" if g.duel else ""),640,629,18,CYAN)
-    text(s,"Стрелки и Enter или мышь    •    Esc — назад",640,662,16,"#e0ad9c")
+    extra=next(k for k in ("horus","emperor","worm") if k not in (g.first,second))
+    from echoes import ECHO
+    story=ECHO.get((g.first,second))
+    text(s,("ОСОБОЕ ФАТАЛИТИ   •   "+story[0] if story else "ДУЭЛЬ НА АРРАКИСЕ"),640,515,18,GOLD)
+    text(s,"В бою втроём присоединится "+TITLES[extra]+" под управлением ИИ.",640,542,16,"#efb89c")
+    text(s,"Игрок 1    WASD · F · Пробел · E · Q · C" + ("         Игрок 2    Стрелки · J · K · L · U · I" if g.duel else ""),640,651,18,CYAN)
+    text(s,"Стрелки и Enter или мышь    •    Esc — назад",640,680,16,"#e0ad9c")
+
+
+def legion_hud(s,f):
+    from cinema import COLORS
+    for n,key in enumerate(f.roster):
+        unit=f.roster[key]
+        x,w=(30+750*n,470) if not f.triple else (20+420*n,400)
+        color=COLORS[key]
+        owner=("Я" if key==f.local else "2") if f.online else str(f.players.index(key)+1) if key in f.players else "ИИ"
+        frame(s,x,15,w,70,INK,color)
+        total=getattr(unit,"maximum",HP[key])
+        text(s,owner+"  "+TITLES[key].upper(),x+14,37,18,color,"left")
+        text(s,f"{unit.hp} / {total}",x+w-15,37,16,WHITE,"right")
+        gauge(s,x+10,55,w-20,21,unit.hp/total,color)
+        if not unit.hp:
+            text(s,"ВЫБЫЛ",x+w//2,108,17,color)
+        elif getattr(unit,"state","")=="warn":
+            if key in PROFILES:
+                title=unit.move[0].upper()
+            elif key=="horus":
+                title={"claw":"КОГТИ","rift":"РАЗЛОМ","slam":"ОБВАЛ"}[unit.active]
+            else:
+                title=WARN[unit.active]
+            frame(s,x,93,w,37,INK,color)
+            text(s,title,x+w//2,111,17,color)
+    if not f.triple:
+        frame(s,529,18,222,64,INK,GOLD)
+        text(s,"ДУЭЛЬ",640,37,18,GOLD)
+        text(s,f"{int(f.t)//60:02}:{int(f.t)%60:02}",640,62,18)
+    for x,y,msg,c,_ in f.fx.labels:
+        text(s,msg,2*x,2*y,21,c)
+    if f.out_timer:
+        text(s,f.out,640,145,19,GOLD)
+    controls(s,f)
 
 
 def controls(s, f):
@@ -441,7 +500,7 @@ def controls(s, f):
         tint = CYAN if not side else GOLD
         text(
             s,
-            ("Я   " if f.online else "1   " if not side else "2   ") + {"worm":"ШАЙ-ХУЛУД","emperor":"ИМПЕРАТОР","horus":"ХОРУС"}[key],
+            ("Я   " if f.online else "1   " if not side else "2   ") + TITLES[key].upper(),
             x,
             609,
             17,
@@ -462,6 +521,14 @@ def controls(s, f):
                 ("dive", "Всплыть" if f.p.buried else "Нырок"),
             ]
             keys[3] = updown
+        elif key in PROFILES:
+            steps = [(tag,m[0]) for tag,m in zip(BIND,SKILLS[key])]
+            style=PROFILES[key][2]
+            if key=="vulkan":
+                style="Возрождение готово" if who.rebirth else "Возрождение потрачено"
+            if key=="angron" and who.hp<who.maximum*.4:
+                style="Ярость   +26% урона"
+            text(s,style,x+w-6,609,17,tint,"right")
         elif key == "horus":
             steps = [("claw","Когти"), ("slam","Обвал"), ("rift","Разлом"), ("dash","Рывок")]
             text(s, "Рывок по направлению движения", x+w-6,609,17,tint,"right")
@@ -534,6 +601,11 @@ def ending(s, f):
         "worm": "Червь остался сытым.",
         "emperor": "Планета присоединена к Империуму.",
         "horus": "Отец отвлёкся. Галактика раскололась.",
-    }[f.winner]
+        "curze":"Ночь вынесла свой приговор.",
+        "lorgar":"В песках раздалось последнее слово.",
+    }.get(f.winner,"Бой окончен.")
+    from echoes import ECHO
+    if (f.winner,f.victim) in ECHO:
+        phrase=ECHO[f.winner,f.victim][3]
     text(s, phrase, 640, 405, 28)
     text(s, "R — запросить реванш     Esc — выйти" if f.online else "R   —   реванш          Esc   —   главное меню", 640, 509, 22, CYAN)

@@ -751,3 +751,106 @@ class RollbackTests(unittest.TestCase):
         g.tick()
         self.assertEqual(sent, [BITS['right'] | BITS['skill'], BITS['right']])
         self.assertEqual(g.fight.frames, 2)
+
+
+
+class LegionTests(unittest.TestCase):
+    def setUp(self):
+        self.g=Game()
+        self.g.go("fight")
+
+    def test_paged_fighters(self):
+        from main import SIDES
+        g=Game()
+        g.go("setup")
+        seen=set()
+        for page in range(4):
+            self.assertEqual(g.pick_page,page)
+            g.sel=0
+            for i in range(5):
+                g.choose()
+                self.assertEqual(g.first,SIDES[page*5+i])
+                seen.add(g.first)
+                g.event(pg.event.Event(pg.KEYDOWN,key=pg.K_RIGHT))
+            g.render()
+            g.event(pg.event.Event(pg.KEYDOWN,key=pg.K_PAGEDOWN))
+        self.assertEqual(len(seen),20)
+        self.assertEqual(g.pick_page,0)
+        g.sel=12
+        g.choose()
+        self.assertEqual((g.first,g.second),("curze","worm"))
+        g.sel=17
+        g.choose()
+        g.sel=8
+        g.choose()
+        self.assertEqual((g.first,g.second),("curze","lion"))
+
+    def test_story_branches(self):
+        from echoes import ECHO
+        from main import SIDES, Fight
+        self.assertEqual(len(ECHO),114)
+        for (a,b),(place,kind,quote,ending) in ECHO.items():
+            self.assertIn(a,SIDES)
+            self.assertIn(b,SIDES)
+            self.assertEqual(ECHO[b,a][:2],(place,kind))
+            self.assertNotEqual(ECHO[b,a][2],quote)
+            self.assertNotEqual(ECHO[b,a][3],ending)
+            self.assertLess(interface.font(29).size(quote)[0],1200)
+            self.assertLess(interface.font(28).size(ending)[0],962)
+            f=Fight(self.g.audio,a,True,False,False,b)
+            self.g.fight=f
+            f.roster[b].hp=0
+            f.resolve((a,b))
+            self.assertEqual((f.winner,f.victim),(a,b))
+            for j in (168,201,220,241,269):
+                f.cut=j
+                self.g.render()
+
+    def test_champion_skills(self):
+        from main import Fight
+        from legions import BIND, PROFILES, HP
+        self.assertEqual(len(PROFILES),17)
+        for k in PROFILES:
+            for tag in BIND:
+                f=Fight(self.g.audio,k,True,False,False,"emperor")
+                u=f.roster[k]
+                u.x=f.b.x-73
+                f.update(extras={k:(0,[tag])})
+                self.assertGreater(u.cool[tag],0)
+                if tag=="guard":
+                    u.hurt(91,f.fx,"beam")
+                    self.assertEqual(u.hp,HP[k])
+                else:
+                    for _ in range(80):
+                        f.update()
+                    self.assertLess(f.b.hp,1000,(k,tag))
+        f=Fight(self.g.audio,"vulkan",True,True,False,"curze")
+        self.assertEqual(f.live(),["vulkan","curze","horus"])
+        u=f.roster["vulkan"]
+        u.hurt(1000,f.fx,"curze")
+        self.assertEqual(u.hp,135)
+        u.shield=0
+        u.hurt(1000,f.fx,"curze")
+        self.assertEqual(u.hp,0)
+
+    def test_primarch_netplay(self):
+        from netplay import Match, BITS, Checkpoint
+        from legions import SIDES, TITLES
+        import json, re
+        from pathlib import Path
+        js=Path("room.js").read_text()
+        names=json.loads(re.search(r"const names = (\[.*?\]);",js)[1].replace("'",'"'))
+        self.assertEqual(names,[TITLES[k] for k in SIDES])
+        g=Game()
+        g.net=Match(g,None,21910)
+        g.start(False)
+        self.assertEqual(g.fight.pair,("alpharius","magnus"))
+        self.assertEqual(g.fight.local,"magnus")
+        snap=Checkpoint(g,g.net.votes)
+        def run():
+            for i in range(180):
+                g.net.apply(g,(BITS["special"] if i==0 else BITS["basic"],BITS["skill"]))
+            return [(unit.x,unit.hp,unit.cool.copy()) for unit in g.fight.roster.values()]
+        first=run()
+        snap.restore(g,g.net)
+        self.assertEqual(first,run())
