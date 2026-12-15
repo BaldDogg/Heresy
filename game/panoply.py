@@ -2,6 +2,7 @@
 
 from math import sin, cos, pi
 from settings import pg, surf, poly, line, dot, diamond, WHITE, GOLD
+from animations import SCALPS, shaved_head
 from regalia import INK, SILVER, BRASS, plate, skull, jewel
 
 # Trim, enamel shadow, enamel, light, mantle, hair, hand prop
@@ -13,14 +14,14 @@ COSTUMES = {
     "russ": ("e69b4c", "223553", "506b89", "95c5d4", "827267", "ebbc71", "sword"),
     "magnus": ("ffdf76", "89341c", "c66920", "ffe082", "fff0de", "d10a29", "staff"),
     "dorn": ("fff091", "8e4519", "e5932c", "ffe088", "bd1828", "fff4da", "chain"),
-    "perturabo": ("db9258", "302b39", "605867", "a2a19a", "85222d", "", "hammer"),
+    "perturabo": ("db9258", "302b39", "605867", "a2a19a", "85222d", None, "hammer"),
     "khan": ("c3854d", "8e5851", "dfc6a9", "fff0d3", "af1a24", "211822", "sabre"),
-    "mortarion": ("c2934d", "655740", "bca567", "ebe4b7", "b8ae72", "", "scythe"),
-    "vulkan": ("ffc159", "0c3833", "187039", "79cb68", "f3e5b6", "", "hammer"),
+    "mortarion": ("c2934d", "655740", "bca567", "ebe4b7", "b8ae72", None, "scythe"),
+    "vulkan": ("ffc159", "0c3833", "187039", "79cb68", "f3e5b6", None, "hammer"),
     "corax": ("a2b7c7", "131120", "25253c", "5c6076", "282338", "151126", "talons"),
-    "angron": ("ffce71", "7c2d1f", "ac5124", "ed9845", "aa1827", "33272a", "axe"),
+    "angron": ("ffce71", "7c2d1f", "ac5124", "ed9845", "aa1827", None, "axe"),
     "guilliman": ("ffc96c", "0c2159", "20489f", "6397f2", "d62930", "ecc16e", "flame"),
-    "alpharius": ("bcd3ec", "0c3049", "0c607a", "26b4bc", "a8172b", "a27e61", "spear"),
+    "alpharius": ("bcd3ec", "0c3049", "0c607a", "26b4bc", "a8172b", None, "spear"),
 }
 IRON = (INK, "#434054", "#aac8d5", "#586075", "#8ca3b2", "#f6fbff")
 RED = "#d7242d"
@@ -131,7 +132,8 @@ def render(k, phase, walk, pose):
     t = phase * pi / 12
     s = surf(206, 168)
     trim, shadow, main, hi, cape, hair, weapon = COSTUMES[k]
-    trim, shadow, main, hi, cape, hair = ["#" + c for c in (trim, shadow, main, hi, cape, hair)]
+    trim, shadow, main, hi, cape = ["#" + c for c in (trim, shadow, main, hi, cape)]
+    hair = "#" + hair if hair else None
     body = (INK, "#512e31", trim, shadow, main, hi)
     wind = pose in ("wind", "raised", "warn")
     hit = pose in ("strike", "slash", "hit")
@@ -254,36 +256,46 @@ def render(k, phase, walk, pose):
     if k == "mortarion":
         for d, c in ((18, INK), (16, hi), (13, shadow)):
             poly(s, c, (x - d, y + 11), (x - d + 2, y - 9), (x + 5, y - d - 7), (x + d, y - 8), (x + d, y + 16))
-    dot(s, INK, x + 3, y, 13)
-    dot(s, skin, x + 3, y, 11)
-    poly(s, skin, (x, y + 1), (x + 16, y + 2), (x + 11, y + 12), (x + 2, y + 11))
-    if hair != "#":
+    if k in SCALPS:
+        shaved_head(s, k, x + 3, y)
+    else:
+        dot(s, INK, x + 3, y, 13)
+        dot(s, skin, x + 3, y, 11)
+        poly(s, skin, (x, y + 1), (x + 16, y + 2), (x + 11, y + 12), (x + 2, y + 11))
+    if hair:
         for i in range(7):
             u = x - 10 + i * 3
             line(s, hair, (u, y - 6), (u + (4 if k == "dorn" else -4), y - 11 - (i % 3)), 5)
         if long:
             for i in range(3):
                 line(s, hair, (x - 3 - i * 4, y - 7), (x - 9 - i * 3, y + 15 + 4 * i), 4)
-    if k in ("perturabo", "angron"):
-        for i in range(6):
-            u = x - 7 + i * 4
-            line(s, INK, (u, y - 6), (u - 6, y - 16), 4)
-            line(s, hi, (u, y - 6), (u - 6, y - 16))
-            dot(s, trim, u, y - 6, 1)
     if k in ("guilliman", "sanguinius"):
         for i in range(6):
             diamond(s, "#99b342", x - 10 + i * 3, y - 5 - i, 3, 4)
     if k == "magnus":
         diamond(s, GOLD, x + 6, y - 10, 9, 13)
         diamond(s, "#ff38b3", x + 6, y - 8, 3, 6)
-    for u in ([x + 7] if k == "magnus" else [x + 3, x + 12]):
-        line(s, INK, (u - 2, y - 2), (u + 2, y), 2)
-        line(s, RED if k == "vulkan" else "#ffc5fe" if k == "magnus" else WHITE, (u - 1, y + 1), (u + 1, y + 1), 2)
-    line(s, INK, (x + 5, y + 7), (x + 11, y + 7))
-    if k not in ("vulkan", "mortarion"):
-        line(s, "#874337", (x + 7, y + 4), (x + 10, y + 4))
+    if k in SCALPS:
         line(s, INK, (x - 1, y - 3), (x + 5, y - 1), 2)
-        line(s, INK, (x + 10, y - 1), (x + 14, y - 3), 2)
+        line(s, INK, (x + 8, y - 1), (x + 12, y - 3), 2)
+        for u in (x + 3, x + 10):
+            line(s, INK, (u - 2, y), (u + 1, y), 3)
+            line(s, WHITE, (u - 1, y), (u, y))
+        line(s, SCALPS[k][1], (x + 6, y), (x + 7, y + 4))
+        line(s, SCALPS[k][1], (x + 7, y + 4), (x + 9, y + 4))
+        line(s, INK, (x + 3, y + 7), (x + 9, y + 7))
+        if k == "angron":
+            line(s, INK, (x + 3, y + 7), (x + 10, y + 7), 3)
+            line(s, WHITE, (x + 4, y + 6), (x + 9, y + 6))
+    else:
+        for u in ([x + 7] if k == "magnus" else [x + 3, x + 12]):
+            line(s, INK, (u - 2, y - 2), (u + 2, y), 2)
+            line(s, RED if k == "vulkan" else "#ffc5fe" if k == "magnus" else WHITE, (u - 1, y + 1), (u + 1, y + 1), 2)
+        line(s, INK, (x + 5, y + 7), (x + 11, y + 7))
+        if k not in ("vulkan", "mortarion"):
+            line(s, "#874337", (x + 7, y + 4), (x + 10, y + 4))
+            line(s, INK, (x - 1, y - 3), (x + 5, y - 1), 2)
+            line(s, INK, (x + 10, y - 1), (x + 14, y - 3), 2)
     if long:
         for i in range(3):
             poly(s, hair, (x - 11 + i * 4, y - 8), (x - 6 + i * 4, y - 9), (x - 14 + i * 6, y + 14 + i * 4))
@@ -300,7 +312,13 @@ def render(k, phase, walk, pose):
         for i in range(5):
             line(s, "#acfa48", (x + i * 3, y + 6), (x + i * 3, y + 10))
     if k == "alpharius":
-        pg.draw.lines(s, main, False, [(x - 6, y + 5), (x - 2, y), (x - 7, y - 5), (x + 2, y - 9)], 2)
+        pg.draw.lines(s, main, False, [(x - 5, y + 5), (x - 2, y), (x - 5, y - 4), (x - 2, y - 8), (x + 1, y - 7)], 2)
+        line(s, main, (x - 5, y - 4), (x + 1, y - 4))
+    if k == "vulkan":
+        for u in (x + 3, x + 10):
+            line(s, "#ef2221", (u - 2, y + 1), (u + 1, y + 1), 3)
+            dot(s, "#ffdb56", u, y + 1)
+        line(s, "#24131e", (x + 7, y + 4), (x + 9, y + 4))
     for d in (-1, 1):
         u = x + d * (27 + wide)
         v = y + 17

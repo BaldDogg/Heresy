@@ -293,6 +293,55 @@ def shell(s, x, y, w, h, black=False):
         dot(s, WHITE, x + j * (w - 5), y + 3)
 
 
+# Skin, temple shadow, forehead light, rim light. Keep the crown clear of
+# armour, headgear and neural leads, including in the small selection cards.
+SCALPS = {
+    "angron": ("#b05a3f", "#74302b", "#dc8051", "#ffba76"),
+    "perturabo": ("#dcab94", "#985d5c", "#f7caaa", "#fff1c8"),
+    "vulkan": ("#372332", "#201729", "#573242", "#db683e"),
+    "alpharius": ("#e8ae81", "#a46752", "#ffd099", "#ffebbe"),
+    "lorgar": ("#bc7354", "#804132", "#e79a60", "#ffd889"),
+    "horus": ("#c48971", "#86483c", "#ebbea0", "#ffdfb1"),
+}
+
+
+def shaved_head(s, key, x, y):
+    """Three-quarter view facing right, anchored on the eye line."""
+    skin, shadow, lit, rim = SCALPS[key]
+    ink = "#100e20"
+    pg.draw.ellipse(s, ink, (x - 13, y - 16, 26, 28))
+    pg.draw.ellipse(s, shadow, (x - 11, y - 14, 22, 24))
+    pg.draw.ellipse(s, skin, (x - 8, y - 14, 19, 22))
+    pg.draw.ellipse(s, lit, (x - 5, y - 13, 15, 11))
+    poly(s, ink, (x - 10, y + 3), (x + 10, y - 2), (x + 12, y + 4), (x + 8, y + 13), (x, y + 13))
+    poly(s, skin, (x - 9, y + 1), (x + 9, y - 3), (x + 10, y + 4), (x + 7, y + 11), (x + 1, y + 11))
+    poly(s, shadow, (x - 7, y + 1), (x + 1, y + 4), (x + 1, y + 9), (x - 6, y + 5))
+    poly(s, lit, (x + 1, y + 1), (x + 8, y), (x + 9, y + 4), (x + 6, y + 6), (x + 3, y + 5))
+    line(s, lit, (x + 2, y + 9), (x + 6, y + 9))
+    line(s, rim, (x - 4, y - 12), (x + 2, y - 13), 2)
+    line(s, rim, (x + 3, y - 12), (x + 6, y - 11))
+    dot(s, skin, x - 8, y + 1, 3)
+    line(s, shadow, (x - 9, y), (x - 8, y + 2))
+    if key in ("angron", "perturabo"):
+        # Connected sockets trail back behind the ear, leaving the forehead bare.
+        lead, edge = ("#91291e", "#ff9434") if key == "angron" else ("#475069", "#bbd7e2")
+        for i in range(3):
+            u, v = x - 7 - 2 * i, y - 9 + 5 * i
+            path = [(u, v), (x - 16 - i * 3, v - 2), (x - 24 - i * 3, v + 4), (x - 27 - i * 4, v + 17)]
+            pg.draw.lines(s, ink, False, path, 5)
+            pg.draw.lines(s, lead, False, path, 3)
+            pg.draw.lines(s, edge, False, path, 1)
+            dot(s, ink, u, v, 3)
+            dot(s, edge, u, v, 2)
+            dot(s, lead, u, v, 1)
+    if key == "angron":
+        pg.draw.lines(s, "#8c241b", False, [(x + 6, y - 10), (x + 1, y - 4), (x + 3, y - 4), (x - 2, y + 4)], 2)
+    if key == "perturabo":
+        for i in range(3):
+            dot(s, "#766777", x - 3 + i * 4, y - 6, 2)
+            dot(s, "#fff3ca", x - 3 + i * 4, y - 7, 1)
+
+
 def face(s, x, y, hair, t):
     # Three-quarter view. The emperor looks left, Horus right.
     d = -1 if hair else 1
@@ -315,16 +364,19 @@ def face(s, x, y, hair, t):
             )
             line(s, "#503043", (x + 7, y - 8 + i * 3), (x + 25 + n, y - 5 + i * 4))
         pg.draw.ellipse(s, EBONY, (x - 11, y - 13, 22, 25))
-    dot(s, BRONZE, x, y - 2, 10)
-    dot(s, skin, x, y - 2, 9)
-    dot(s, lit, x + d * 2, y - 4, 6)
 
     def pt(a, b):
         return x + a * d, y + b
 
-    poly(s, skin, pt(-6, -3), pt(7, -3), pt(7, 6), pt(3, 10), pt(-2, 9), pt(-6, 4))
-    poly(s, lit, pt(-3, -1), pt(6, -2), pt(7, 4), pt(4, 8), pt(0, 8))
-    poly(s, "#a84b35", pt(-6, 1), pt(-1, 4), pt(-2, 7), pt(-5, 5))
+    if hair:
+        dot(s, BRONZE, x, y - 2, 10)
+        dot(s, skin, x, y - 2, 9)
+        dot(s, lit, x + d * 2, y - 4, 6)
+        poly(s, skin, pt(-6, -3), pt(7, -3), pt(7, 6), pt(3, 10), pt(-2, 9), pt(-6, 4))
+        poly(s, lit, pt(-3, -1), pt(6, -2), pt(7, 4), pt(4, 8), pt(0, 8))
+        poly(s, "#a84b35", pt(-6, 1), pt(-1, 4), pt(-2, 7), pt(-5, 5))
+    else:
+        shaved_head(s, "horus", x, y)
     line(s, EBONY, pt(-5, -3), pt(1, -1), 2)
     line(s, EBONY, pt(4, -1), pt(7, -3), 2)
     line(s, WHITE, pt(-2, 0), pt(0, 0))

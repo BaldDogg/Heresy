@@ -20,7 +20,7 @@ async def custom_site():
     w.transfer.hidden = True
     folder = Path("/data/data/{{cookiecutter.archive}}")
     folder.mkdir(exist_ok=True)
-    async with platform.fopen("{{cookiecutter.archive}}.tar.gz?build=legions1", "rb") as f:
+    async with platform.fopen("{{cookiecutter.archive}}.tar.gz?build=legions2", "rb") as f:
         with tarfile.open(fileobj=f, mode="r:gz") as pkg:
             pkg.extractall(path=folder.as_posix(), filter="tar")
     platform.run_main(PyConfig, loaderhome=folder / "assets", loadermain=None)

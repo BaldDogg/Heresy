@@ -3,7 +3,7 @@
 from math import sin, cos, pi
 from functools import lru_cache
 from settings import pg, surf, middle, line, poly, dot, diamond, WHITE, GOLD
-from animations import jewel
+from animations import jewel, shaved_head
 
 INK = "#100e20"
 SILVER = "#bdeaff"
@@ -101,8 +101,10 @@ def sprite(key, phase, walk, pose):
             poly(c, INK, (x - 3, y + 7), (x - 4, h), (x + 6, y + 14))
             line(c, "#867787", (x - 3, h + 2), (x + 1, y))
     else:
+        line(c, INK, (66, y - 11), (66, y + 4), 6)
+        line(c, BRASS, (66, y - 11), (66, y + 4), 2)
         for i in range(10):
-            x = 67 + 4 * i
+            x = 47 + 4 * i
             for k, col in [(0, "#f95220"), (7, "#ffbe31"), (11, WHITE)]:
                 poly(
                     c,
@@ -113,7 +115,7 @@ def sprite(key, phase, walk, pose):
                 )
         for d in (-1, 1):
             for a, col in [(0, INK), (2, BRASS), (4, "#fff3c2")]:
-                poly(c, col, (86, y - 24 + a), (86 + d * (17 - a), y - 27 + a), (86 + d * (17 - a), y - 12), (86, y - 8))
+                poly(c, col, (66, y - 24 + a), (66 + d * (17 - a), y - 27 + a), (66 + d * (17 - a), y - 12), (66, y - 8))
     # Faces are drawn in three-quarter view
     x = 96
     if night:
@@ -122,12 +124,13 @@ def sprite(key, phase, walk, pose):
             a = 53 + round(7 * sin(t + i * 0.4))
             poly(c, INK, (x - 7, y - 14 + i * 3), (a, y + 2 * i + 6), (a + 16, y + i * 4 + 7), (x + 5, y + 9))
             line(c, "#323043", (x - 10, y - 10 + 3 * i), (a + 3, y + i * 4 + 8))
-    skin = "#aab1b7" if night else "#bc7354"
-    light = "#e3e5d7" if night else "#ffba76"
-    dot(c, INK, x, y - 1, 12)
-    dot(c, skin, x, y - 1, 10)
-    dot(c, light, x + 3, y - 3, 7)
-    poly(c, skin, (x - 7, y), (x + 9, y - 2), (x + 8, y + 9), (x + 2, y + 13), (x - 5, y + 8))
+    if night:
+        dot(c, INK, x, y - 1, 12)
+        dot(c, "#aab1b7", x, y - 1, 10)
+        dot(c, "#e3e5d7", x + 3, y - 3, 7)
+        poly(c, "#aab1b7", (x - 7, y), (x + 9, y - 2), (x + 8, y + 9), (x + 2, y + 13), (x - 5, y + 8))
+    else:
+        shaved_head(c, "lorgar", x, y)
     for d in [-1, 1]:
         a = x + 3 + 4 * d
         line(c, INK, (a - 3 * d, y + 1), (a + 2 * d, y - 1), 3)
@@ -140,7 +143,8 @@ def sprite(key, phase, walk, pose):
         skull(c, 93, y + 19, 2)
     else:
         for i in range(3):
-            line(c, "#8a4131", (x - 6, y - 7 + i * 2), (x + 2 - i, y - 7 + i * 2))
+            line(c, "#813323", (x - 8, y - 5 + i * 2), (x - 3 - i, y - 5 + i * 2))
+            dot(c, GOLD, x - 5 - i, y - 5 + i * 2)
         jewel(c, 94, y + 21, 6)
     for d in (-1, 1):
         a = 91 + 32 * d
@@ -171,10 +175,10 @@ def sprite(key, phase, walk, pose):
                 line(c, WHITE, pts[1], pts[2])
     else:
         # A two-handed, flanged crozius and suspended censer.
-        angle = -1.52 if high else -0.03 if hit else -0.52
+        angle = -1.13 if high else -0.03 if hit else -0.52
 
         def at(length, off=0):
-            return round(101 + length * cos(angle) - off * sin(angle)), round(
+            return round((111 if high else 101) + length * cos(angle) - off * sin(angle)), round(
                 y + 40 + length * sin(angle) + off * cos(angle)
             )
 

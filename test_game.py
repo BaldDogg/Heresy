@@ -854,3 +854,28 @@ class LegionTests(unittest.TestCase):
         first=run()
         snap.restore(g,g.net)
         self.assertEqual(first,run())
+
+    def test_bare_crowns(self):
+        from math import pi, sin
+        from animations import SCALPS, horus_frame
+        from panoply import COSTUMES
+        from regalia import sprite
+
+        for key in ("angron", "perturabo", "alpharius", "vulkan", "lorgar", "horus"):
+            if key in COSTUMES:
+                self.assertIsNone(COSTUMES[key][5])
+            for phase in (0, 6, 12, 18):
+                for pose in ("idle", "wind", "strike"):
+                    if key == "horus":
+                        frame = horus_frame(phase, False, pose == "wind")
+                        x, y = 109, 80
+                    else:
+                        frame = sprite(key, phase, False, pose)
+                        bob = round(1.7 * sin(phase * pi / 12))
+                        x = 94 + {"idle": 0, "wind": -3, "strike": 6}[pose]
+                        y = 48 + bob + (3 if pose == "strike" else 0)
+                        if key == "lorgar":
+                            x, y = 96, 51 + bob
+                    for dx in range(-3, 4):
+                        self.assertIn(frame.get_at((x + dx, y - 10)), [pg.Color(c) for c in SCALPS[key]],
+                                      (key, phase, pose, dx))
