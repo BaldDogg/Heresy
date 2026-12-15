@@ -1,4 +1,4 @@
-"""Зубы песка — fixed-step local arcade game."""
+"""Зубы песка — fixed-step arcade game."""
 
 import os
 import sys
@@ -50,10 +50,23 @@ REPLIES = ["ГРРРРРРРРРРРРРРРРР", "ХРУМ", "…"]
 import cinema
 from warmaster import Horus
 
+SIDES = ("worm", "emperor", "horus")
+
+
+def opponent(first, second):
+    if second in SIDES and second != first:
+        return second
+    return "emperor" if first == "worm" else "worm"
+
 
 class Fight:
-    def __init__(self, audio, first="worm", duel=False, direct=False, intro=True):
+    def __init__(self, audio, first="worm", duel=False, direct=False, intro=True, second=None):
         self.first = first
+        self.second = opponent(first, second)
+        self.players = (first, self.second) if duel else (first,)
+        self.pair = (first, self.second)
+        self.online = False
+        self.local = first
         self.duel = duel
         self.direct = direct
         self.fx = Effects(audio)
@@ -71,11 +84,26 @@ class Fight:
 
     def reset_roster(self, triple):
         self.p, self.b = Worm(), King()
-        self.h = Horus() if triple else None
-        self.bot = WormBot() if self.first == "emperor" and not self.duel else None
+        self.triple = triple
+        self.h = Horus() if triple or "horus" in self.pair else None
+        self.bot = WormBot() if "worm" not in self.players else None
         self.roster = {"worm": self.p, "emperor": self.b}
-        if triple:
+        if self.h:
             self.roster["horus"] = self.h
+        if not triple and self.h:
+            self.h.hp = self.h.maximum = 760
+            if "worm" not in self.pair:
+                self.p.hp = 0
+                self.h.x, self.h.face = 134, 1
+            else:
+                self.b.hp = 0
+                self.h.x = 513
+            self.roster = {k:v for k,v in self.roster.items() if k in self.pair}
+        self.b.human = "emperor" in self.players
+        if self.h:
+            self.h.human = "horus" in self.players
+        if not self.p.hp:
+            self.bot = None
         self.supplies = Supplies()
         self.fx = Effects(self.fx.audio)
         self.round_frames = 0
@@ -150,7 +178,7 @@ class Fight:
         elif not self.h and self.p.last >= 60 - 1e-8:
             self.show("arrival")
 
-    def update(self, axis=0, commands=(), other_axis=0, other_commands=()):
+    def update(self, axis=0, commands=(), other_axis=0, other_commands=(), h_axis=0, h_commands=()):
         if self.scene:
             cinema.advance(self)
             return
@@ -185,7 +213,7 @@ class Fight:
         if h:
             h.storm = p.storm if p.hp else 0
         if b.hp and len(self.live()) > 1:
-            manual = (other_axis, other_commands) if self.duel or self.first == "emperor" else None
+            manual = (other_axis, other_commands) if "emperor" in self.players else None
             targets = self.targets("emperor")
             b.update(
                 targets[0],
@@ -196,7 +224,8 @@ class Fight:
                 targets[1:],
             )
         if h and h.hp and len(self.live()) > 1:
-            h.update(self.targets("horus"), self.t, self.fx)
+            manual_h = (h_axis, h_commands) if "horus" in self.players else None
+            h.update(self.targets("horus"), self.t, self.fx, manual_h, speed if manual_h is not None else 1)
         if h:
             self.separate()
         if len(self.live()) > 1:
@@ -298,6 +327,7 @@ KEY = {
     pg.K_KP_ENTER: "enter",
 }
 BINDINGS = {
+    "horus": {"basic": "claw", "special": "slam", "skill": "rift", "guard": "dash"},
     "worm": {
         "up": "up",
         "down": "down",
@@ -333,6 +363,9 @@ class Game:
         self.parent = "menu"
         self.sel = 0
         self.first = "worm"
+        self.second = None
+        self.net = None
+        self.web = sys.platform == "emscripten"
         self.duel = False
         self.direct = False
         self.running = True
@@ -356,12 +389,16 @@ class Game:
             self.audio.music(0)
         self.page = page
         if page == "setup":
+            self.parent = "menu"
             self.sel = 4
 
     def start(self, intro=True):
         self.go("fight")
         self.audio.stop_effects()
-        self.fight = Fight(self.audio, self.first, self.duel, self.direct, intro)
+        self.fight = Fight(self.audio, self.first, self.duel, self.direct, intro, self.second)
+        if self.net:
+            self.fight.online = True
+            self.fight.local = self.fight.pair[self.net.index]
 
     def choose(self):
         self.audio.play("select")
@@ -379,15 +416,31 @@ class Game:
             else:
                 self.go("help" if self.sel == 1 else "audio")
         elif self.page == "setup":
-            if self.sel < 2:
-                self.first = ("worm", "emperor")[self.sel]
-            elif self.sel < 4:
+            if self.sel in (0, 1, 7):
+                other = opponent(self.first, self.second)
+                self.first = SIDES[(0, 1, 7).index(self.sel)]
+                self.second = opponent(self.first, other)
+            elif self.sel in (8, 9, 10):
+                selected = SIDES[self.sel - 8]
+                if selected == self.first:
+                    self.first = opponent(self.first, self.second)
+                self.second = selected
+            elif self.sel == 11:
+                if self.web:
+                    import platform
+                    platform.window.heresyLobby(SIDES.index(self.first))
+                    self.go("lobby")
+                else:
+                    self.go("webinfo")
+            elif self.sel in (2, 3):
                 self.duel = self.sel == 3
             elif self.sel in (4, 5):
                 self.direct = self.sel == 5
                 self.start()
             else:
                 self.go("menu")
+        elif self.page == "webinfo":
+            self.go("setup")
         elif self.page == "audio" and self.sel < 2:
             self.audio.adjust(self.sel, 0.1 if self.audio.volumes[self.sel] < 1 else -1)
         else:
@@ -396,6 +449,11 @@ class Game:
     def event(self, e):
         if e.type == pg.QUIT:
             self.running = False
+            return
+        if self.page == "lobby":
+            return
+        if self.net:
+            self.net.event(self, e)
             return
         if e.type == pg.WINDOWFOCUSLOST:
             self.held.clear()
@@ -450,18 +508,22 @@ class Game:
         elif action == "back":
             if self.page == "pause":
                 self.go("fight")
+            elif self.page == "webinfo":
+                self.go("setup")
             elif self.page != "menu":
                 self.go(self.parent)
         elif self.page == "setup" and action in ("up", "down", "left", "right"):
+            rows = ((0, 1, 7), (2, 3, 11), (8, 9, 10), (4, 5, 6))
+            row, col = next((r, row.index(self.sel)) for r,row in enumerate(rows) if self.sel in row)
             if action in ("left", "right"):
-                if self.sel >= 4:
-                    self.sel = 4 + (self.sel - 4 + (1 if action == "right" else -1)) % 3
-                else:
-                    self.sel = self.sel // 2 * 2 + int(action == "right")
+                col = (col + (1 if action == "right" else -1)) % 3
             else:
-                row = (min(2, self.sel // 2) + (1 if action == "down" else -1)) % 3
-                self.sel = 2 * row + int((self.first == "emperor", self.duel, False)[row])
+                row = (row + (1 if action == "down" else -1)) % 4
+            self.sel = rows[row][col]
             self.audio.play("select")
+        elif self.page == "webinfo":
+            if action in ("enter", "special"):
+                self.go("setup")
         elif action in ("down", "up"):
             self.sel = (self.sel + (1 if action == "down" else -1)) % len(ui.MENU[self.page])
             self.audio.play("select")
@@ -473,7 +535,7 @@ class Game:
 
     def read_side(self, side):
         prefix = "" if self.first == side else "2"
-        if prefix and not self.duel:
+        if side not in self.fight.players:
             return 0, []
         axis = int(prefix + "right" in self.held) - int(prefix + "left" in self.held)
         binding = BINDINGS[side]
@@ -484,8 +546,19 @@ class Game:
 
     def tick(self):
         self.time += STEP
-        if self.page == "fight":
-            self.fight.update(*self.read_side("worm"), *self.read_side("emperor"))
+        if self.page == "lobby":
+            import platform
+            result = platform.window.heresyPoll()
+            if result == -1:
+                self.go("setup")
+            elif result > 0:
+                from netplay import Match
+                self.net = Match(self, platform.window, result)
+                self.start()
+        elif self.net:
+            self.net.tick(self)
+        elif self.page == "fight":
+            self.fight.update(*self.read_side("worm"), *self.read_side("emperor"), *self.read_side("horus"))
             self.actions.clear()
 
     def render(self):
@@ -505,7 +578,9 @@ class Game:
         pg.transform.scale(s, RES, self.out)
         if f:
             f.overlay(self.out)
-        if self.page == "setup":
+        if self.net:
+            self.net.overlay(self)
+        elif self.page in ("setup", "lobby", "webinfo"):
             ui.setup(self.out, self)
         elif self.page != "fight":
             ui.menu(self.out, self.page, self.sel, self.audio)

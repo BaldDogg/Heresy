@@ -34,12 +34,12 @@ CYCLES = {
 
 
 MANUAL_CD = {
-    "slash": 0.88,
+    "slash": 0.79,
     "wave": 3.35,
     "beam": 3.8,
-    "shield": 9,
+    "shield": 7.5,
     "wrath": 11,
-    "lift": 6.2,
+    "lift": 5.2,
 }
 
 
@@ -63,6 +63,7 @@ class King:
         self.moving = False
         self.njump = 0
         self.seen_air = False
+        self.human = False
 
     def hurt(self, n, fx, source):
         if self.state == "shield":
@@ -80,8 +81,10 @@ class King:
         phase = 3 if self.hp < 300 else 2 if self.hp <= 700 else 1
         if phase > self.phase:
             self.phase = phase
-            self.state = "move"
-            self.left = 0.85
+            # A promotion must not cancel an attack already telegraphed.
+            if self.state in ("move", "rest", "recover"):
+                self.state = "move"
+                self.left = 0.55
             self.index = 0
             self.dodge = 0
             fx.burst(self.x, self.y, 60, "gold", 1.45)
@@ -95,13 +98,13 @@ class King:
                 a = "wave" if self.phase == 1 else "beam"
         if a in ("rest", "shield"):
             self.state = a
-            self.left = 1.7 if a == "rest" else 1.65
+            self.left = 1.28 if a == "rest" else 1.65
             if a == "shield":
                 fx.audio.play("block")
             return
         self.state = "warn"
         self.active = a
-        self.duration = {"slash": 0.61, "wave": 0.95, "beam": 0.88, "wrath": 1.26}[a] * (0.84 if self.phase == 3 else 1)
+        self.duration = {"slash": 0.50, "wave": 0.82, "beam": 0.78, "wrath": 1.26}[a] * (0.84 if self.phase == 3 else 1)
         self.left = self.duration
         self.struck = set()
         self.origin = self.x
@@ -122,7 +125,11 @@ class King:
             if a == "slash":
                 ok = ok and p.y > G - 121
         if ok and p not in self.struck:
-            landed = p.hurt({"slash": 44, "wave": 52, "beam": 55, "wrath": 80}[a], fx, a == "wrath")
+            deep = a == "wave" and getattr(p, "depth_time", 0) >= 1.0 and getattr(p, "buried", False)
+            damage = 26 if deep else {"slash": 44, "wave": 52, "beam": 55, "wrath": 80}[a]
+            if self.human and a == "slash" and hasattr(p, "buried"):
+                damage = 30
+            landed = p.hurt(damage, fx, a == "wrath" or deep)
 
             if landed:
                 self.struck.add(p)
@@ -144,14 +151,14 @@ class King:
                         self.flight = 0
                     self.prepare(p, fx, action)
                     if action != "shield":
-                        self.duration *= 0.77 if action == "slash" else 0.89
+                        self.duration *= 0.69 if action == "slash" else 0.87
                         self.left = self.duration
                     break
 
     def update(self, p, t, fx, manual=None, mobility=1, extra=()):
-        speed = 0.58 if p.storm else 1
+        speed = 0.70 if p.storm else 1
         dt = STEP * speed
-        self.left -= dt
+        self.left -= STEP
         self.flash = max(0, self.flash - STEP)
         self.dodge_cd = max(0, self.dodge_cd - dt)
         self.moving = False
@@ -177,9 +184,9 @@ class King:
                 self.moving = bool(axis)
             if self.state != "move":
                 for action in actions:
-                    if action in self.cool and action != "slash" and self.cool[action] < 0.26:
+                    if action in self.cool and action != "slash" and self.cool[action] < 0.38:
                         self.pending = action
-                        self.until = t + 0.30
+                        self.until = t + 0.42
                         break
         if manual is not None and self.state == "move":
             actions = list(actions)
@@ -229,10 +236,10 @@ class King:
                     self.impact(enemy, fx)
             if self.left <= 0:
                 self.state = "recover"
-                self.left = (0.42 if self.phase != 3 else 0.25) if manual is None else 0.22
+                self.left = (0.42 if self.phase != 3 else 0.25) if manual is None else 0.14
         elif self.left <= 0:
             self.state = "move"
-            self.left = {1: 0.94, 2: 0.55, 3: 0.38}[self.phase]
+            self.left = {1: 0.72, 2: 0.41, 3: 0.34}[self.phase]
 
     def ground_marks(self, s, t):
         if self.state != "warn":

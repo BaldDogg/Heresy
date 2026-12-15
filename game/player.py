@@ -10,13 +10,14 @@ class Worm:
         self.stamina = 100
         self.face = 1
         self.buried = False
+        self.depth_time = 0
         self.air = 0
         self.windup = 0
         self.landed = False
         self.inv = 0
         self.bite = 0
         self.bitten = False
-        self.cool = {"bite": 0, "jump": 0, "storm": 0}
+        self.cool = {"bite": 0, "jump": 0, "storm": 0, "dive": 0}
         self.storm = self.pulse = 0
         self.tail = [[self.x - 14 * i, self.y + min(43, i * i * 0.6)] for i in range(1, 18)]
         self.last = 0
@@ -34,36 +35,39 @@ class Worm:
         return True
 
     def act(self, key, fx):
-        if key == "down" and not self.windup and not self.air and not self.buried and self.stamina >= 10:
+        if key == "down" and not self.windup and not self.air and not self.buried and self.stamina >= 14 and not self.cool["dive"]:
             self.buried = True
             self.bite = 0
             fx.burst(self.x, G, 22)
             fx.audio.play("dig")
         elif key == "up" and self.buried and not self.windup:
             self.buried = False
+            self.cool["dive"] = 0.65
             self.y = G - 33
             fx.burst(self.x, G, 18)
-        elif key == "jump" and not self.air and not self.cool["jump"]:
+        elif key == "jump" and not self.air and not self.cool["jump"] and self.stamina >= 22:
             # A surface launch includes an automatic dive.
             self.windup = 1 if self.buried else 10
             self.buried = True
             self.bite = 0
-            self.cool[key] = 2.5
+            self.cool[key] = 3.4
+            self.stamina -= 22
             fx.burst(self.x, G, 17)
             fx.audio.play("dig")
         elif key == "storm" and not self.cool[key]:
-            self.cool[key] = 10
-            self.storm = 3.6
+            self.cool[key] = 12
+            self.storm = 3.1
             self.pulse = 0
             fx.audio.play("storm")
         elif key == "bite" and not self.buried and not self.cool[key]:
             self.bite = 0.22
             self.bitten = False
-            self.cool[key] = 0.76
+            self.cool[key] = 0.94
             fx.audio.play("bite")
 
     def move(self, d, t, fx, mobility=1):
         self.last += STEP
+        self.depth_time = self.depth_time + STEP if self.buried else 0
         self.inv = max(0, self.inv - STEP)
         for k in self.cool:
             self.cool[k] = max(0, self.cool[k] - STEP)
@@ -122,7 +126,7 @@ class Worm:
         if self.storm and self.pulse < 1e-8:
             self.pulse = 0.5
             for target in (b, *others):
-                target.hurt(6, fx, "storm")
+                target.hurt(4, fx, "storm")
         if self.buried:
             return
         for target in (b, *others):
@@ -135,7 +139,7 @@ class Worm:
         if self.air and not self.landed and abs(dx) < 62 and abs(dy) < 72:
             self.landed = True
             b.hurt(50, fx, "jump")
-        if self.bite and not self.bitten and -32 <= dx * self.face <= 81 and abs(dy) < 67:
+        elif self.bite and not self.bitten and -32 <= dx * self.face <= 81 and abs(dy) < 67:
             self.bitten = True
             b.hurt(25, fx, "bite")
 

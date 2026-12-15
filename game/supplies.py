@@ -26,7 +26,7 @@ class Delivery:
         possible = []
         units = [(p, 500, 75, 38), (b, 1000, 150, 49)]
         if horus:
-            units.append((horus, 600, 90, 52))
+            units.append((horus, horus.maximum, round(horus.maximum * 0.15), 52))
         for unit, limit, amount, h in units:
             if unit is p and p.buried:
                 continue

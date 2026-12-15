@@ -347,7 +347,17 @@ def draw(s, f):
     j = f.cut
     t = j / 60
     if f.scene == "intro":
-        opening(s, j, t)
+        if "horus" in f.pair and not f.direct:
+            tint(s, "#280e35", 110)
+            for i, key in enumerate(f.pair):
+                face = 1 - 2*i
+                x = 320 - face * (156 + 200*(1-smooth(j/65)))
+                actor(s, key, x, 193, t, 1.77, face, "wind")
+                sparks(s, x, 242, t, 25, COLORS[key])
+            if j < 20:
+                tint(s, WHITE, 180 - j * 9)
+        else:
+            opening(s, j, t)
     elif f.scene == "arrival":
         arrival(s, j, t)
     elif f.scene == "finish":
@@ -373,6 +383,12 @@ def overlay(s, f):
             top = "ДУЭЛЬ"
             text(s, "VS", 640, 357, 56, WHITE)
             caption = "ШАЙ-ХУЛУД     ×     ИМПЕРАТОР ЧЕЛОВЕЧЕСТВА" if j < 380 else "В БОЙ!"
+        if "horus" in f.pair and not f.direct:
+            top = "ДУЭЛЬ   /   АРРАКИС"
+            text(s, "VS", 640, 357, 56, WHITE)
+            caption = "    ×    ".join(NAMES[k] for k in f.pair)
+        elif f.direct and j >= 301:
+            caption = "ТРОЕ НА АРЕНЕ"
     elif f.scene == "arrival":
         top = "СБОЙ СВЯЗИ    /    ТРЕТИЙ СИГНАЛ"
         color = VIOLET
@@ -425,7 +441,8 @@ def advance(f):
     if f.scene == "arrival" and f.cut == 91:
         f.fx.shake = 5
         f.fx.burst(320, G, 99, force=2)
-    if f.cut >= LENGTH[f.scene]:
+    short = f.scene == "intro" and "horus" in f.pair and not f.direct
+    if f.cut >= (144 if short else LENGTH[f.scene]):
         f.skip()
 
 

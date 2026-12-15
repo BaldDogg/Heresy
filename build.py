@@ -16,3 +16,8 @@ shutil.copyfile(ROOT/"cover.png",out/"cover.png")
 with tarfile.open(out/"game.tar.gz") as tar:
     paths=set(tar.getnames())
     assert "assets/main.py" in paths and not any("office.webp" in n for n in paths)
+
+index=out/"index.html"
+html=index.read_text(encoding="utf-8")
+assert "/* ROOM_CLIENT */" in html
+index.write_text(html.replace("/* ROOM_CLIENT */", (ROOT/"room.js").read_text(encoding="utf-8")),encoding="utf-8")

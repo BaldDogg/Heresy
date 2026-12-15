@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Зубы песка • Ересь Хоруса</title>
-<meta name="description" content="Шай-Хулуд, Император и Хорус на одной арене. Пиксельный бой для одного или двух игроков за одной клавиатурой.">
+<meta name="description" content="Шай-Хулуд, Император и Хорус на одной арене. Пиксельный бой для одного или двух игроков на одном компьютере или по сети.">
 <link rel="icon" href="favicon.png">
 <link rel="preload" as="image" href="cover.png">
 <script src="{{cookiecutter.cdn}}pythons.js" type=module id="site" data-python="python{{cookiecutter.PYBUILD}}" data-LINES=42 data-COLUMNS=132 data-os="snd,gui" async defer>#<!--
@@ -62,9 +62,26 @@ html,body{width:100%;height:100%;margin:0;background:#100b20;overflow:hidden;fon
 #prompt p{font-size:clamp(11px,1.2vw,16px);color:#e5bba0}
 #prompt::before{content:'';display:block;margin:1em auto;width:12px;height:12px;background:#ffb13f;box-shadow:-25px 0 #ea5d3c,25px 0 #fff6ad;animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35;transform:translateY(-5px)}}
+#room{position:fixed;inset:0;z-index:20;background:#100b20de;display:grid;place-items:center;color:#fff4d8}
+#room[hidden]{display:none}
+#room section{padding:clamp(16px,4vw,48px);text-align:center;width:min(92vw,780px);max-height:96vh;overflow:auto;background:#21152f;border:3px solid #ed995b;box-shadow:inset 0 0 0 7px #130e22}
+#room h2{color:#ffc454;letter-spacing:2px;font-size:clamp(20px,3vw,34px);margin:0}
+#roomState{font-size:clamp(16px,2vw,21px)}
+#roomActions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:30px auto}
+#room button,#room input{color:#fff3ce;background:#3a2245;font:bold 17px system-ui;padding:.8em;border:2px solid #a47791;cursor:pointer}
+#room input{max-width:160px;background:#120d21;letter-spacing:3px;text-align:center;cursor:text}
+#room button:first-child,#room button:hover{background:#ffb23f;color:#180f29;border-color:#fff3ce}
+#room button:focus-visible,#room input:focus{outline:3px solid #68ffef}
+#room strong{color:#68ffef;font:bold 42px monospace;letter-spacing:.14em;user-select:all;flex-basis:100%}
+#room small{color:#e0ad9c;line-height:1.55}
 </style>
 </head>
 <body>
+<div id="room" hidden><section role="dialog" aria-modal="true" aria-label="Сетевая дуэль">
+<h2>СЕТЕВАЯ ДУЭЛЬ</h2><p id="roomState" aria-live="polite"></p><div id="roomActions"></div>
+<small>Комнаты работают через PeerJS Cloud. Игра идёт через WebRTC напрямую или через ретранслятор. Соперник может видеть твой IP-адрес. Передавай код только другу.<br>У каждого свои WASD, F, Пробел, E, Q, C. Esc дважды — выйти из боя.</small>
+</section></div>
+<script>/* ROOM_CLIENT */</script>
 <canvas id="canvas" class="emscripten" width="1280" height="720" tabindex="0" oncontextmenu="event.preventDefault()" aria-label="Зубы песка"></canvas>
 <canvas id="canvas3d" hidden></canvas>
 <div id="transfer" hidden><div id="status"></div><progress id="progress"></progress></div>

@@ -127,10 +127,10 @@ class TestGame(unittest.TestCase):
         self.assertGreater(self.p.storm, 3)
         last = self.b.left
         self.f.update()
-        self.assertAlmostEqual(last - self.b.left, 0.58 * STEP)
+        self.assertAlmostEqual(last - self.b.left, STEP)
         for i in range(220):
             self.f.update()
-        self.assertEqual(self.b.hp, 952)
+        self.assertEqual(self.b.hp, 972)
         self.assertEqual(self.p.storm, 0)
         self.assertGreater(self.p.cool["storm"], 6)
 
@@ -487,13 +487,13 @@ class TestGame(unittest.TestCase):
         b.x = 360
         p.act("storm", f.fx)
         p.attack(h, f.fx, [b])
-        self.assertEqual((h.hp, b.hp), (594, 994))
+        self.assertEqual((h.hp, b.hp), (596, 996))
         b.prepare(p, f.fx, "beam")
         h.x = p.x + 50
         for _ in range(3):
             b.impact(p, f.fx)
             b.impact(h, f.fx)
-        self.assertEqual((p.hp, h.hp), (445, 539))
+        self.assertEqual((p.hp, h.hp), (445, 541))
 
     def test_horus_food(self):
         from supplies import Delivery
@@ -520,7 +520,13 @@ class TestGame(unittest.TestCase):
                 if expected == "worm":
                     targets = f.targets("worm")
                     d = 1 if targets and targets[0].x > f.p.x else -1
-                    f.update(d, ["bite", "storm", "jump"])
+                    # Dodge telegraphed hits instead of winning by spamming all keys.
+                    if any(u.state == "warn" and u.active not in ("slam","wrath") and u.left < .24 for u in targets):
+                        f.update(d, ["down"])
+                    elif f.p.buried and any(u.state == "hit" for u in targets):
+                        f.update(d)
+                    else:
+                        f.update(d, ["up","bite","storm","jump"])
                 elif expected == "emperor":
                     f.update(0, [], 0, ["wrath", "beam", "shield", "wave", "slash"])
                 else:
@@ -540,3 +546,116 @@ class TestGame(unittest.TestCase):
             self.key(pg.K_RETURN)
             self.assertTrue(f.finished)
             g.render()
+
+    def test_all_matchups(self):
+        from itertools import permutations
+        from main import SIDES, Fight
+        for a,b in permutations(SIDES,2):
+            for duel in (True,False):
+                f = Fight(self.g.audio,a,duel,False,True,b)
+                self.assertEqual(set(f.live()),{a,b})
+                self.assertEqual(f.players,(a,b) if duel else (a,))
+                self.g.fight=f
+                self.g.render()
+                f.skip()
+                for _ in range(90):
+                    f.update()
+                self.g.render()
+                self.assertEqual(set(f.live()),{a,b})
+                f.roster[b].hp = 0
+                f.resolve((a,b))
+                self.assertEqual(f.winner,a)
+                for frame in (0,150,212,324):
+                    f.cut=frame
+                    self.g.render()
+                f.skip()
+                self.g.render()
+
+    def test_horus_moves(self):
+        from main import Fight
+        for attack in ("claw","rift","slam","dash"):
+            f = Fight(self.g.audio,"horus",True,False,False,"worm")
+            f.p.x=f.h.x-76
+            x=f.h.x
+            f.update(0,[],0,[],1,[attack])
+            self.assertGreater(f.h.cool[attack],0)
+            for _ in range(75):
+                f.update()
+            if attack == "dash":
+                self.assertGreater(f.h.x,x)
+            else:
+                self.assertLess(f.p.hp,500)
+        self.g.first="horus"
+        self.g.second="emperor"
+        self.g.duel=True
+        self.g.start(False)
+        self.key(pg.K_SPACE)
+        self.key(pg.K_l)
+        self.g.tick()
+        self.assertEqual(self.g.fight.h.active,"slam")
+        self.assertEqual(self.g.fight.b.active,"beam")
+        self.g.second=None
+
+    def test_no_interrupted_cast(self):
+        b,p,fx=self.b,self.p,self.f.fx
+        b.prepare(p,fx,"beam")
+        b.hp=702
+        b.hurt(4,fx,"storm")
+        self.assertEqual((b.phase,b.state,b.active),(2,"warn","beam"))
+        p.storm=3
+        delay=b.left
+        b.update(p,.1,fx)
+        self.assertAlmostEqual(b.left,delay-STEP)
+
+    def test_charging_and_underground(self):
+        p,b,fx=self.p,self.b,self.f.fx
+        p.stamina=20
+        p.act("jump",fx)
+        self.assertFalse(p.windup)
+        p.act("down",fx)
+        b.x=p.x
+        b.prepare(p,fx,"wave")
+        b.impact(p,fx)
+        self.assertEqual(p.hp,500)
+        p.depth_time=1.5
+        b.impact(p,fx)
+        self.assertEqual(p.hp,474)
+
+    def test_input_stream(self):
+        from main import Game
+        from netplay import BITS, Match
+        class Bridge:
+            data=0
+            def heresyStep(self, mask):
+                return self.data
+        peer=Bridge()
+        games=[Game(),Game()]
+        for game,code in zip(games,[121,221]):
+            game.net=Match(game,peer,code)
+            game.start()
+        self.assertEqual([g.fight.local for g in games], ["horus","emperor"])
+        for i in range(480):
+            if i==0:
+                peer.data=2+BITS["enter"]
+            elif i==1:
+                peer.data=0
+            else:
+                peer.data=2+(BITS["basic"]|BITS["right"])+2048*(BITS["left"]|BITS["basic"])
+            for game in games:
+                game.tick()
+            self.assertEqual([(u.x,u.hp) for u in games[0].fight.roster.values()],
+                             [(u.x,u.hp) for u in games[1].fight.roster.values()])
+        self.assertLess(games[0].fight.b.hp,1000)
+        self.assertLess(games[0].fight.h.hp,760)
+        for game in games:
+            game.fight.result="loss"
+            peer.data=2+BITS["retry"]
+            game.tick()
+            self.assertTrue(game.fight.finished)
+            peer.data=2+2048*BITS["retry"]
+            game.tick()
+            self.assertEqual(game.fight.scene,"intro")
+            peer.data=-1
+            game.tick()
+            self.assertEqual(game.page,"lobby")
+            self.assertIsNone(game.net)

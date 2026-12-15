@@ -106,7 +106,7 @@ def logo():
 
 
 MENU = {
-    "menu": ["Начать игру", "Управление", "Настройки звука", "Выход"],
+    "menu": ["Выбор бойца", "Управление", "Настройки звука", "Выход"],
     "pause": ["Продолжить", "Управление", "Настройки звука", "В главное меню"],
     "help": ["Назад"],
     "audio": ["Музыка", "Эффекты", "Назад"],
@@ -114,12 +114,14 @@ MENU = {
 
 
 def buttons(page):
+    if page == "webinfo":
+        return [pg.Rect(474, 478, 332, 60)]
     if page == "setup":
-        return [pg.Rect(206 + 448 * (i % 2), 155 + 194 * (i // 2), 420, 116 if i < 2 else 66) for i in range(4)] + [
-            pg.Rect(209, 535, 284, 62),
-            pg.Rect(507, 535, 361, 62),
-            pg.Rect(883, 535, 187, 62),
-        ]
+        rects = [None] * 12
+        for row, (ids,y,h) in enumerate((((0,1,7),110,137), ((2,3,11),271,58), ((8,9,10),391,88), ((4,5,6),537,61))):
+            for col, idx in enumerate(ids):
+                rects[idx] = pg.Rect(127+346*col, y, 334, h)
+        return rects
     return [
         pg.Rect(
             457,
@@ -155,29 +157,29 @@ def menu(s, page, selected, audio):
         text(s, title, 640, 133, 40, GOLD)
         ornament(s, 640, 134, font(40).size(title)[0] // 2 + 32, GOLD)
     if page == "help":
-        for j, (a, b, c, d) in enumerate(
+        for j, row in enumerate(
             [
-                ("ИГРОК 1", "ИГРОК 2", "ШАЙ-ХУЛУД", "ИМПЕРАТОР"),
-                ("A / D", "← / →", "Движение", "Движение"),
-                ("W / S", "↑ / ↓", "Всплыть / нырнуть", "Взлететь / сесть"),
-                ("F / ЛКМ", "J", "Укус", "Меч"),
-                ("Пробел", "K", "Бросок", "Волна"),
-                ("E", "L", "Буря", "Луч"),
-                ("Q", "U", "—", "Щит"),
-                ("C", "I", "—", "Гнев"),
+                ("ИГРОК 1", "ИГРОК 2", "ШАЙ-ХУЛУД", "ИМПЕРАТОР", "ХОРУС"),
+                ("A / D", "← / →", "Движение", "Движение", "Движение"),
+                ("W / S", "↑ / ↓", "Всплыть / нырнуть", "Взлететь / сесть", "—"),
+                ("F / ЛКМ", "J", "Укус", "Меч", "Когти"),
+                ("Пробел", "K", "Бросок", "Волна", "Обвал"),
+                ("E", "L", "Буря", "Луч", "Разлом"),
+                ("Q", "U", "—", "Щит", "Рывок"),
+                ("C", "I", "—", "Гнев", "—"),
             ]
         ):
-            for i, st in enumerate((a, b, c, d)):
+            for i, st in enumerate(row):
                 text(
                     s,
                     st,
-                    (300, 472, 692, 949)[i],
+                    (268, 410, 580, 785, 987)[i],
                     190 + j * 36,
                     19,
                     GOLD if not j else CYAN if i < 2 else WHITE,
                 )
         line(s, "#784059", (222, 463), (1058, 463), 2)
-        text(s, "Гнев достаёт под землёй. Уходи из красной зоны!", 640, 490, 20, GOLD)
+        text(s, "Гнев и обвал пробивают песок. Через секунду под землёй опасна и волна.", 640, 490, 20, GOLD)
         text(
             s,
             "Аптечка foodhub лечит до 15% здоровья.   Esc — пауза.   R — реванш.",
@@ -279,21 +281,37 @@ def icon(i):
 
 def hud(s, f):
     p, b = f.p, f.b
-    for i, (name, hp, total, c) in enumerate([("ШАЙ-ХУЛУД", p.hp, 500, RED), ("ИМПЕРАТОР ЧЕЛОВЕЧЕСТВА", b.hp, 1000, GOLD)]):
-        x = 30 if not i else 780
-        first = (f.first == "worm") == (i == 0)
-        owner = "1" if first else "2" if f.duel else "ИИ"
-        frame(s, x, 14, 44, 35, INK, CYAN if first else GOLD, 5)
-        text(s, owner, x + 22, 31, 17, CYAN if first else GOLD)
-        text(s, name, x + 53, 32, 21 if not i else 18, WHITE, "left")
-        text(s, f"{hp} / {total}", x + 470, 33, 18, c, "right")
-        gauge(s, x, 54, 470, 30, hp / total, c)
+    def owner(key):
+        if f.online:
+            return "Я" if key == f.local else "2"
+        return str(f.players.index(key)+1) if key in f.players else "ИИ"
+
+    from cinema import NAMES
+    names = {"worm": RED, "emperor": GOLD, "horus": "#ed66ff"}
+    if not p.hp and "worm" not in f.roster:
+        edges = ("horus", "emperor")
+    else:
+        edges = ("worm", "emperor" if "emperor" in f.roster else "horus")
+    for x, key in zip((30,780), edges):
+        unit = f.roster[key]
+        total = {"worm":500,"emperor":1000,"horus":760}[key]
+        c = names[key]
+        color = CYAN if key == f.local else GOLD
+        frame(s, x, 14, 44, 35, INK, color, 5)
+        text(s, owner(key), x+22, 31, 17, color)
+        text(s, NAMES[key], x+53, 32, 18 if key=="emperor" else 21, WHITE, "left")
+        text(s, f"{unit.hp} / {total}", x+470,33,18,c,"right")
+        gauge(s,x,54,470,30,unit.hp/total,c)
     if f.h:
         h = f.h
-        frame(s, 513, 10, 254, 78, INK, "#ed66ff")
-        text(s, "ХОРУС", 533, 32, 19, "#ffb3eb", "left")
-        text(s, f"{h.hp} / 600" if h.hp else "ВЫБЫЛ", 747, 32, 17, WHITE, "right")
-        gauge(s, 521, 50, 238, 28, h.hp / 600, "#e765e6")
+        if f.triple:
+            frame(s,513,10,254,78,INK,"#ed66ff")
+            text(s, owner("horus")+"  ХОРУС",528,32,17,"#ffb3eb","left")
+            text(s, f"{h.hp} / 600" if h.hp else "ВЫБЫЛ",747,32,17,WHITE,"right")
+            gauge(s,521,50,238,28,h.hp/600,"#e765e6")
+        else:
+            frame(s,533,18,214,65,INK,"#ed66ff")
+            text(s,"ДУЭЛЬ",640,50,22,"#ffb3eb")
         text(s, f"{int(f.t)//60:02}:{int(f.t)%60:02}", 640, 104, 17)
         if f.out_timer:
             text(s, f.out, 640, 138, 20, GOLD)
@@ -344,7 +362,7 @@ def hud(s, f):
             ("F / ЛКМ", "Укус", "bite"),
             ("Пробел", "Бросок", "jump"),
             ("E", "Буря", "storm"),
-            ("S / W", "Нырок", "dig"),
+            ("S / W", "Нырок", "dive"),
         ]
     ):
         x = 385 + i * 218
@@ -352,97 +370,78 @@ def hud(s, f):
         frame(s, x, 618, 69, 69, INK, "#90525a" if cool else GOLD, 9)
         middle(s, icon(i), x + 34, 652)
         text(s, key, x + 84, 637, 19, GOLD, "left")
-        title = f"{cool:.1f} с".replace(".", ",") if cool else title
+        title = f"{cool:.1f} с".replace(".", ",") if cool else ("Нужно 22" if ability == "jump" and p.stamina < 22 else title)
         if i == 3 and p.buried:
             title = "Всплыть"
         text(s, title, x + 84, 667, 22, WHITE, "left")
 
 
 def setup(s, g):
-    from animations import head, monarch
-
-    shade(s, 156)
-    frame(s, 156, 40, 968, 632, "#241634", "#f3994b", 25)
-    text(s, "ВЫБОР БОЙЦА", 640, 84, 38, GOLD)
-    ornament(s, 640, 84, 189, GOLD)
-    text(s, "ИГРОК 1", 640, 129, 20, CYAN)
-    text(s, "СОПЕРНИК", 640, 316, 20, CYAN)
-    rects = buttons("setup")
-    for i, rect in enumerate(rects):
-        active = i in (int(g.first == "emperor"), 2 + int(g.duel))
-        focus = g.sel == i
-        hot = focus and i >= 4
-        frame(
-            s,
-            *rect,
-            "#ffb23f" if hot else "#164451" if active else "#301b39",
-            WHITE if focus else CYAN if active else "#885069",
-        )
-        if focus:
-            diamond(s, GOLD, rect.x + 17, rect.centery, 5, 8)
-        if i < 2:
-            preview = head(2, False) if i == 0 else monarch(g.time, "menu")
-            preview = preview.subsurface((0, 0, 110, 110) if i == 0 else (64, 38, 108, 105))
-            middle(s, pg.transform.scale(preview, (100, 96)), rect.x + 80, rect.centery)
-            text(
-                s,
-                ("Шай-Хулуд", "Император Человечества")[i],
-                rect.x + 139,
-                rect.centery - 16,
-                19 if i else 24,
-                CYAN if active else WHITE,
-                "left",
-            )
-            text(
-                s,
-                ("500 здоровья", "1000 здоровья")[i],
-                rect.x + 139,
-                rect.centery + 20,
-                18,
-                WHITE,
-                "left",
-            )
+    from cinema import actor, COLORS
+    shade(s, 166)
+    if g.page == "webinfo":
+        frame(s,170,135,940,450,"#241634",GOLD,20)
+        text(s,"ОНЛАЙН • КОМНАТЫ",640,215,36,GOLD)
+        text(s,"Для игры по коду откройте веб-версию на обоих компьютерах.",640,307,22)
+        text(s,"balddogg.github.io/Heresy/",640,380,29,CYAN)
+        r=buttons("webinfo")[0]
+        frame(s,*r,"#ffb23f",WHITE)
+        text(s,"Назад",640,r.centery,23,INK,shadow=False)
+        return
+    frame(s,88,26,1104,668,"#21152f","#f3994b",23)
+    text(s,"ВЫБЕРИ БОЙЦА",640,70,34,GOLD)
+    ornament(s,640,70,188,GOLD)
+    sides=("worm","emperor","horus")
+    titles=("Шай-Хулуд","Император","Хорус")
+    second=g.second if g.second and g.first!=g.second else ("emperor" if g.first=="worm" else "worm")
+    active = {(0,1,7)[sides.index(g.first)], 3 if g.duel else 2, 8+sides.index(second)}
+    text(s,"ИГРОК 2" if g.duel else "СОПЕРНИК   •   ИИ",640,361,20,CYAN)
+    for i,r in enumerate(buttons("setup")):
+        focused = i==g.sel
+        chosen = i in active
+        button = i in (4,5,6,11)
+        bg = "#ffb23f" if button and focused else "#15404c" if chosen else "#432549" if i==11 else "#2f1e40"
+        edge = WHITE if focused else CYAN if chosen else "#da87ff" if i==11 else "#9a5f73"
+        frame(s,*r,bg,edge,11)
+        if focused:
+            diamond(s,GOLD if not button else INK,r.x+16,r.centery,4,7)
+        if i in (0,1,7,8,9,10):
+            top=i<8
+            col=(0,1,7).index(i) if top else i-8
+            key=sides[col]
+            if top:
+                old=s.get_clip()
+                s.set_clip(r.inflate(-12,-10))
+                actor(s,key,r.x+77,r.centery+3,g.time,1.08 if not col else 0.96,1 if not col else -1)
+                s.set_clip(old)
+            tx=r.x+(154 if top else 45)
+            text(s,titles[col],tx,r.centery-(23 if top else 12),23,COLORS[key],"left")
+            text(s,("500 ОЗ","1000 ОЗ","760 ОЗ")[col],tx,r.centery+(7 if top else 16),16,WHITE,"left")
+            if top:
+                text(s,("Засады","Контроль","Натиск")[col],tx,r.centery+35,16,"#efb89c","left")
+            if chosen:
+                diamond(s,CYAN,r.right-21,r.y+20,5,7)
         else:
-            title = ["Компьютер", "Игрок 2", "В бой", "Сразу с Хорусом", "Назад"][i - 2]
-            text(
-                s,
-                title,
-                rect.centerx,
-                rect.centery,
-                24,
-                INK if hot else CYAN if active else WHITE,
-                shadow=not hot,
-            )
-    other = "Император" if g.first == "worm" else "Шай-Хулуд"
-    text(
-        s,
-        ("Игрок 2" if g.duel else "Компьютер") + " играет за " + ("Императора" if other == "Император" else "Шай-Хулуда"),
-        640,
-        455,
-        23,
-    )
-    text(
-        s,
-        "Игрок 1   •   WASD, F, Пробел, E, Q, C" + ("       Игрок 2   •   Стрелки, J, K, L, U, I" if g.duel else ""),
-        640,
-        494,
-        19,
-        GOLD,
-    )
-    text(s, "Стрелки и Enter или щелчок мышью", 640, 631, 18, "#e1ac97")
+            title={2:"Против ИИ",3:"На одной клавиатуре",11:"Онлайн по коду",4:"Дуэль",5:"Бой втроём",6:"Назад"}[i]
+            text(s,title,r.centerx,r.centery,21,INK if focused else WHITE,shadow=not focused)
+    extra=next(k for k in sides if k not in (g.first,second))
+    hint="В бою втроём к вам присоединится "+titles[sides.index(extra)]+" под управлением ИИ. У Хоруса 600 ОЗ."
+    text(s,hint,640,509,17,"#efb89c")
+    text(s,"Игрок 1    WASD · F · Пробел · E · Q · C" + ("         Игрок 2    Стрелки · J · K · L · U · I" if g.duel else ""),640,629,18,CYAN)
+    text(s,"Стрелки и Enter или мышь    •    Esc — назад",640,662,16,"#e0ad9c")
 
 
 def controls(s, f):
-    """Both players get a stable position in the HUD, regardless of character."""
-    for side in range(2 if f.duel else 1):
-        worm = (f.first == "worm") == (side == 0)
-        who = f.p if worm else f.b
+    for side, key in enumerate((f.local,) if f.online else f.players):
+        worm = key == "worm"
+        who = f.roster[key]
+        split = f.duel and not f.online
         x = 24 + side * 636
-        w = 594 if f.duel else 1232
+        w = 594 if split else 1232
         tint = CYAN if not side else GOLD
         text(
             s,
-            ("1   " if not side else "2   ") + ("ШАЙ-ХУЛУД" if worm else "ИМПЕРАТОР"),
+            ("Я   " if f.online else "1   " if not side else "2   ") + {"worm":"ШАЙ-ХУЛУД","emperor":"ИМПЕРАТОР","horus":"ХОРУС"}[key],
             x,
             609,
             17,
@@ -463,6 +462,9 @@ def controls(s, f):
                 ("dive", "Всплыть" if f.p.buried else "Нырок"),
             ]
             keys[3] = updown
+        elif key == "horus":
+            steps = [("claw","Когти"), ("slam","Обвал"), ("rift","Разлом"), ("dash","Рывок")]
+            text(s, "Рывок по направлению движения", x+w-6,609,17,tint,"right")
         else:
             steps = [
                 ("slash", "Меч"),
@@ -491,13 +493,15 @@ def controls(s, f):
             frame(s, left, 628, wid - 6, 71, INK, "#744451" if cd > 0.05 else tint, 7)
             text(
                 s,
-                keys[i] + "  " + label if not f.duel or cd > 0.05 else keys[i],
+                keys[i] + "  " + label if not split or cd > 0.05 else keys[i],
                 left + wid // 2 - 3,
                 647,
-                15 if f.duel and cd > 0.05 else 18,
+                15 if split and cd > 0.05 else 18,
                 tint,
             )
-            info = f"{cd:.1f} с".replace(".", ",") if cd > 0.05 else label if f.duel else "Готово"
+            info = f"{cd:.1f} с".replace(".", ",") if cd > 0.05 else label if split else "Готово"
+            if worm and tag == "jump" and not cd and who.stamina < 22:
+                info = "Нужно 22"
             text(
                 s,
                 info,
@@ -513,7 +517,11 @@ def ending(s, f):
 
     shade(s, 137)
     frame(s, 123, 141, 1034, 440, "#21152f", COLORS[f.winner], 22)
-    if f.winner == "horus":
+    if f.online:
+        a = "ПОБЕДА" if f.winner == f.local else "ПОРАЖЕНИЕ"
+    elif f.winner not in f.players and f.triple and f.duel:
+        a = "ПОБЕДА ИИ"
+    elif f.winner == "horus" and f.winner not in f.players:
         a = "ПОБЕДА ХОРУСА"
     elif f.duel:
         a = "ПОБЕДА ИГРОКА " + ("1" if f.winner == f.first else "2")
@@ -528,4 +536,4 @@ def ending(s, f):
         "horus": "Отец отвлёкся. Галактика раскололась.",
     }[f.winner]
     text(s, phrase, 640, 405, 28)
-    text(s, "R   —   реванш          Esc   —   главное меню", 640, 509, 22, CYAN)
+    text(s, "R — запросить реванш     Esc — выйти" if f.online else "R   —   реванш          Esc   —   главное меню", 640, 509, 22, CYAN)

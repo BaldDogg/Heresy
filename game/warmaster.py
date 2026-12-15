@@ -22,10 +22,18 @@ VIOLET = "#ed66ff"
 FUCHSIA = "#9e126a"
 
 
+COOLDOWNS = {"claw": 0.93, "slam": 4.2, "rift": 3.6, "dash": 3.2}
+
+
 class Horus:
     def __init__(self):
         self.x, self.y = 320, G - 51
-        self.hp = 600
+        self.hp = self.maximum = 600
+        self.cool = dict.fromkeys(COOLDOWNS, 0)
+        self.dash = 0
+        self.direction = -1
+        self.buffer = None
+        self.human = False
         self.state = "move"
         self.active = ""
         self.left = 1.15
@@ -39,7 +47,7 @@ class Horus:
         self.mark = None
 
     def hurt(self, n, fx, source):
-        if not self.hp:
+        if not self.hp or self.dash > 0:
             return False
         self.hp = max(0, self.hp - n)
         self.flash = 0.13
@@ -50,25 +58,55 @@ class Horus:
             fx.audio.play("crunch")
         return True
 
-    def update(self, foes, t, fx):
+    def update(self, foes, t, fx, manual=None, mobility=1):
         self.flash = max(0, self.flash - STEP)
-        dt = STEP * (0.58 if self.storm else 1)
-        self.left -= dt
+        dt = STEP * (0.70 if self.storm else 1)
+        self.left -= STEP
+        for key in self.cool:
+            self.cool[key] = max(0, self.cool[key] - STEP)
+        if manual is not None:
+            axis, actions = manual
+            if self.dash > 0:
+                self.dash = max(0, self.dash - STEP)
+                self.x = clamp(self.x + self.direction * 625 * dt * mobility, 42, W-42)
+                fx.burst(self.x, self.y, 3, "ice")
+                return
+            for key in actions:
+                if key in self.cool and key != "claw" and self.cool[key] < 0.32:
+                    self.buffer = key, t + 0.34
+                    break
+            self.mark = foes[0]
         self.walk = False
         if self.mark not in foes:
             self.mark = min(foes, key=lambda obj: abs(obj.x - self.x))
         target = self.mark
         if self.state == "move":
             self.face = 1 if target.x > self.x else -1
-            if abs(target.x - self.x) > 73:
+            if manual is not None:
+                self.x = clamp(self.x + axis * 174 * dt * mobility, 42, W-42)
+                self.walk = bool(axis)
+                if self.buffer and self.buffer[1] >= t:
+                    actions = [self.buffer[0], *actions]
+                self.buffer = None
+                attack = next((a for a in actions if a in self.cool and not self.cool[a]), None)
+                if not attack:
+                    return
+                self.cool[attack] = COOLDOWNS[attack]
+                if attack == "dash":
+                    self.dash = 0.20
+                    self.direction = axis or self.face
+                    fx.audio.play("flyby")
+                    return
+            elif abs(target.x - self.x) > 73:
                 self.x = approach(self.x, target.x - 70 * self.face, 134 * dt)
                 self.walk = True
-            if self.left <= 0:
-                self.active = ("claw", "rift", "slam", "rift")[self.turn % 4]
-                if abs(target.x - self.x) > 115 and self.active == "claw":
+            if manual is not None or self.left <= 0:
+                self.active = attack if manual is not None else ("claw", "rift", "slam", "rift")[self.turn % 4]
+                if manual is None and abs(target.x - self.x) > 115 and self.active == "claw":
                     self.active = "rift"
                 self.state = "warn"
-                self.left = self.duration = {"claw": 0.62, "rift": 0.9, "slam": 1.08}[self.active]
+                casting = {"claw": 0.38, "rift": 0.67, "slam": 0.86} if manual is not None else {"claw": 0.62, "rift": 0.9, "slam": 1.08}
+                self.left = self.duration = casting[self.active]
                 if self.active == "claw":
                     self.zones = [(self.x + 53 * self.face, 68)]
                 elif self.active == "slam":
@@ -80,11 +118,11 @@ class Horus:
             if self.active == "slam":
                 u = clamp(1 - self.left / self.duration, 0, 1)
                 self.y = G - 51 - 142 * sin(pi * u)
-                self.x = approach(self.x, self.zones[0][0], 400 * dt)
+                self.x = approach(self.x, self.zones[0][0], 800 * STEP)
             if self.left <= 0:
                 self.y = G - 51
                 self.state = "hit"
-                self.left = 0.29
+                self.left = 0.18 if manual is not None else 0.29
                 fx.shake = 5
                 fx.audio.play("rupture")
                 for x, w in self.zones:
@@ -96,12 +134,12 @@ class Horus:
                         continue
                     n = {"claw": 50, "rift": 57, "slam": 73}[self.active]
                     if hasattr(unit, "buried"):
-                        unit.hurt(n, fx, self.active == "slam")
+                        unit.hurt(35 if self.human and self.active == "claw" else n, fx, self.active == "slam")
                     else:
                         unit.hurt(round(n * 1.35), fx, "horus")
         elif self.state == "hit" and self.left <= 0:
             self.state = "rest"
-            self.left = 0.51
+            self.left = 0.19 if manual is not None else 0.51
         elif self.state == "rest" and self.left <= 0:
             self.state = "move"
             self.turn += 1
