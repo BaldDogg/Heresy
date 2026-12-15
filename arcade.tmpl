@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Зубы песка • Ересь Хоруса</title>
+<meta name="description" content="Шай-Хулуд, Император и Хорус на одной арене. Пиксельный бой для одного или двух игроков за одной клавиатурой.">
+<link rel="icon" href="favicon.png">
+<link rel="preload" as="image" href="cover.png">
+<script src="{{cookiecutter.cdn}}pythons.js" type=module id="site" data-python="python{{cookiecutter.PYBUILD}}" data-LINES=42 data-COLUMNS=132 data-os="snd,gui" async defer>#<!--
+import sys
+import asyncio
+import platform
+import tarfile
+from pathlib import Path
+
+async def custom_site():
+    import embed
+    w = platform.window
+    w.transfer.hidden = True
+    folder = Path("/data/data/{{cookiecutter.archive}}")
+    folder.mkdir(exist_ok=True)
+    async with platform.fopen("{{cookiecutter.archive}}.tar.gz", "rb") as f:
+        with tarfile.open(fileobj=f, mode="r:gz") as pkg:
+            pkg.extractall(path=folder.as_posix(), filter="tar")
+    platform.run_main(PyConfig, loaderhome=folder / "assets", loadermain=None)
+    while embed.counter()<0:
+        await asyncio.sleep(.1)
+    main = folder / "assets" / "main.py"
+    __import__(__name__).__file__ = main
+    if not w.MM.UME:
+        w.infobox.innerText = "Нажми, чтобы включить звук и продолжить"
+        while not w.MM.UME:
+            await asyncio.sleep(.1)
+    await TopLevel_async_handler.start_toplevel(platform.shell, console=False)
+    __import__(__name__).__file__ = main
+    w.infobox.innerText = "Готовим арену…"
+    await shell.source(main)
+    w.config.gui_divider = 1
+    w.window_resize()
+
+asyncio.run(custom_site())
+# --></script>
+<script>
+window.config={
+    xtermjs:"0",_sdl2:"canvas",user_canvas:1,user_canvas_managed:1,gui_divider:1,ume_block:1,can_close:0,
+    archive:"{{cookiecutter.archive}}",gui_debug:2,cdn:"{{cookiecutter.cdn}}",
+    autorun:{{cookiecutter.autorun}},PYBUILD:"{{cookiecutter.PYBUILD}}",fb_ar:16/9,fb_width:1280,fb_height:720
+};
+function custom_onload() {}
+function custom_prerun() {}
+function custom_postrun() {}
+</script>
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;background:#100b20;overflow:hidden;font-family:system-ui,sans-serif}
+#canvas,#welcome{position:absolute!important;inset:0!important;margin:auto!important;border:0;outline:none;width:min(100vw,177.7777778vh)!important;height:min(56.25vw,100vh)!important;image-rendering:pixelated}
+#welcome{background:#170d26 url('cover.png') center/cover no-repeat;z-index:10;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff4d8}
+#welcome::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#100b2011,#100b2040 32%,#100b20db 58%,#100b20 95%)}
+#prompt{position:relative;text-align:center;margin-top:18%;text-shadow:1px 2px #160924}
+#infobox{background:#20112e;color:#ffe9b6;border:2px solid #ffb13f;font-size:clamp(12px,1.8vw,22px);font-weight:bold;padding:.7em 1.2em;cursor:pointer}
+#prompt p{font-size:clamp(11px,1.2vw,16px);color:#e5bba0}
+#prompt::before{content:'';display:block;margin:1em auto;width:12px;height:12px;background:#ffb13f;box-shadow:-25px 0 #ea5d3c,25px 0 #fff6ad;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35;transform:translateY(-5px)}}
+</style>
+</head>
+<body>
+<canvas id="canvas" class="emscripten" width="1280" height="720" tabindex="0" oncontextmenu="event.preventDefault()" aria-label="Зубы песка"></canvas>
+<canvas id="canvas3d" hidden></canvas>
+<div id="transfer" hidden><div id="status"></div><progress id="progress"></progress></div>
+<div id="welcome"><div id="prompt"><button id="infobox">Загружаем игру…</button><p>Для игры понадобится клавиатура</p></div></div>
+<div id="html" hidden></div><div id="system" hidden></div><div id="pyconsole" hidden><div id="terminal"></div></div>
+<script>
+const splash=document.getElementById('welcome');
+const label=document.getElementById('infobox');
+function unlock(){
+    if (window.MM) window.MM.UME=true;
+    if (window.SDL2?.audioContext?.state==='suspended') window.SDL2.audioContext.resume();
+    if (label.textContent.startsWith('Нажми')) label.textContent='Готовим арену…';
+}
+splash.addEventListener('click',unlock);
+window.addEventListener('keydown',e=>{
+    if(splash.style.display!=='none' && (e.code==='Enter'||e.code==='Space')) unlock();
+});
+setTimeout(()=>{
+    if (splash.style.display!=='none' && !label.textContent.startsWith('Нажми')){
+        label.textContent='Долгая загрузка. Нажми, чтобы повторить';
+        label.addEventListener('click',()=>location.reload(),{once:true});
+    }
+},90000);
+</script>
+</body></html>

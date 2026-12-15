@@ -1,0 +1,562 @@
+"""Зубы песка — fixed-step local arcade game."""
+
+import os
+import sys
+import asyncio
+import time
+import pygame
+
+os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
+from math import sin, cos
+from settings import (
+    CYAN,
+    FPS,
+    G,
+    H,
+    INK,
+    RES,
+    STEP,
+    W,
+    WHITE,
+    approach,
+    clamp,
+    dot,
+    line,
+    middle,
+    pg,
+    poly,
+    surf,
+)
+from player import Worm
+from emperor import King
+from particles import Effects
+from sounds import Audio
+from background import Desert
+from animations import king, menu_worm, head
+import interface as ui
+from supplies import Supplies
+from rival import WormBot
+
+QUOTES = [
+    "Я покорил тысячи миров. И меня остановит червяк?!",
+    "Эта планета принадлежит человечеству!",
+    "Малкадор, что это за хуйня?!",
+    "Хорус хотя бы разговаривал…",
+    "Я запрещаю тебе существовать!",
+]
+REPLIES = ["ГРРРРРРРРРРРРРРРРР", "ХРУМ", "…"]
+
+
+import cinema
+from warmaster import Horus
+
+
+class Fight:
+    def __init__(self, audio, first="worm", duel=False, direct=False, intro=True):
+        self.first = first
+        self.duel = duel
+        self.direct = direct
+        self.fx = Effects(audio)
+        self.t = 0
+        self.frames = 0
+        self.scene = None
+        self.result = None
+        self.cut = 0
+        self.winner = self.victim = None
+        self.reset_roster(False)
+        if intro:
+            self.show("intro")
+        elif direct:
+            self.reset_roster(True)
+
+    def reset_roster(self, triple):
+        self.p, self.b = Worm(), King()
+        self.h = Horus() if triple else None
+        self.bot = WormBot() if self.first == "emperor" and not self.duel else None
+        self.roster = {"worm": self.p, "emperor": self.b}
+        if triple:
+            self.roster["horus"] = self.h
+        self.supplies = Supplies()
+        self.fx = Effects(self.fx.audio)
+        self.round_frames = 0
+        self.slow = 0
+        self.speech = ""
+        self.out = ""
+        self.out_timer = 0
+        self.fx.audio.music(3 if triple else 1)
+
+    def show(self, name):
+        self.scene = name
+        self.fx.audio.stop_effects()
+        self.fx.audio.music(0 if name == "intro" else 3)
+        self.fx = Effects(self.fx.audio)
+        self.cut = 0
+
+    def skip(self):
+        if not self.scene:
+            return
+        scene = self.scene
+        self.fx.audio.stop_effects()
+        self.scene = None
+        self.cut = 0
+        if scene == "finish":
+            self.fx.audio.music(0)
+            self.fx.shake = 0
+        elif scene == "intro" and self.direct:
+            self.show("arrival")
+        else:
+            self.reset_roster(scene == "arrival")
+
+    @property
+    def finished(self):
+        return bool(self.result) and not self.scene
+
+    def live(self):
+        return [key for key, unit in self.roster.items() if unit.hp > 0]
+
+    def targets(self, who):
+        me = self.roster[who]
+        others = [unit for key, unit in self.roster.items() if key != who and unit.hp]
+        return sorted(others, key=lambda x: abs(me.x - x.x) + 0.25 * abs(me.y - x.y))
+
+    def separate(self):
+        # Resolve grounded overlaps, including the case where a fighter is cornered.
+        units = sorted(
+            [u for u in self.roster.values() if u.hp and G - 86 < u.y < G],
+            key=lambda u: u.x,
+        )
+        for _ in range(3):
+            for a, b in zip(units, units[1:]):
+                if b.x - a.x < 56:
+                    mid = max(71, min(569, (a.x + b.x) / 2))
+                    a.x, b.x = mid - 28, mid + 28
+
+    def resolve(self, before):
+        live = self.live()
+        dead = [key for key in before if key not in live]
+        for key in dead:
+            obj = self.roster[key]
+            self.fx.burst(obj.x, obj.y, 66, "hit", 1.45)
+            self.fx.audio.play("rupture")
+            self.out = cinema.NAMES[key] + " ВЫБЫВАЕТ"
+            self.out_timer = 112
+            if key == "worm":
+                self.p.storm = 0
+        if len(live) == 1:
+            self.winner = live[0]
+            self.victim = dead[-1] if dead else next(k for k in self.roster if k != self.winner)
+            self.result = {"worm": "win", "emperor": "loss", "horus": "horus"}[self.winner]
+            self.show("finish")
+        elif not self.h and self.p.last >= 60 - 1e-8:
+            self.show("arrival")
+
+    def update(self, axis=0, commands=(), other_axis=0, other_commands=()):
+        if self.scene:
+            cinema.advance(self)
+            return
+        if self.result:
+            return
+        self.frames += 1
+        self.round_frames += 1
+        self.t = self.frames * STEP
+        self.fx.tick()
+        p, b, h = self.p, self.b, self.h
+        before = self.live()
+        self.out_timer = max(0, self.out_timer - 1)
+        self.slow = max(0, self.slow - 1)
+        # One radio interruption per 18 s, shared by both humans in a local duel.
+        if (self.round_frames - 540) % 1080 == 0 and (self.duel or self.roster[self.first].hp):
+            self.slow = 240
+            self.fx.audio.play("chime")
+        if self.slow == 222:
+            self.fx.audio.radio(True)
+            self.fx.audio.play("comms")
+        if self.slow == 64:
+            self.fx.audio.radio(False)
+        speed = 0.60 if self.slow else 1
+        if p.hp and len(before) > 1:
+            targets = self.targets("worm")
+            if self.bot:
+                axis, commands = self.bot.decide(self, targets[0])
+            for action in commands:
+                p.act(action, self.fx)
+            p.move(axis, self.t, self.fx, 1 if self.bot else speed)
+            p.attack(targets[0], self.fx, targets[1:])
+        if h:
+            h.storm = p.storm if p.hp else 0
+        if b.hp and len(self.live()) > 1:
+            manual = (other_axis, other_commands) if self.duel or self.first == "emperor" else None
+            targets = self.targets("emperor")
+            b.update(
+                targets[0],
+                self.t,
+                self.fx,
+                manual,
+                speed if manual is not None else 1,
+                targets[1:],
+            )
+        if h and h.hp and len(self.live()) > 1:
+            h.update(self.targets("horus"), self.t, self.fx)
+        if h:
+            self.separate()
+        if len(self.live()) > 1:
+            self.supplies.update(self.round_frames, p, b, self.fx, h)
+        self.fx.audio.music(3 if h else b.phase)
+        n = self.frames // 420
+        sub = self.frames % 420
+        self.speech = QUOTES[n % len(QUOTES)] if 20 <= sub < 193 else REPLIES[n % 3] if 202 <= sub < 293 else ""
+        if p.storm and p.hp:
+            for foe in self.targets("worm"):
+                for i in range(3):
+                    self.fx.burst(foe.x + 65 * sin(self.t * 11 + i), G, 1, "sand", 1.45)
+        self.resolve(before)
+
+    def draw(self, s):
+        if self.scene:
+            cinema.draw(s, self)
+            return
+        if self.result:
+            cinema.splash(s, self.winner, 1, -1)
+            return
+        p, b, t, h = self.p, self.b, self.t, self.h
+        if h:
+            cinema.tint(s, "#370940", 45)
+            if h.hp:
+                h.marks(s, t)
+        if b.hp:
+            b.ground_marks(s, t)
+        if p.storm and p.hp:
+            for i in range(130):
+                y = G - ((i * 137 + t * 78) % 207)
+                x = (i * 41 + t * 250 + 31 * sin(y * 0.02 + t * 6)) % W
+                line(s, "#ffe384", (x, y), (x + 3 + i % 12, y - 2))
+        for unit in (b, h, p):
+            if unit and unit.hp and unit.y < G:
+                w = 46 if unit.y > G - 95 else 27
+                pg.draw.ellipse(s, "#842335", (unit.x - w, G - 3, 2 * w, 7))
+        if h and h.hp:
+            h.draw(s, t)
+        if b.hp:
+            b.draw(s, t)
+        if p.hp:
+            p.draw(s, t)
+        if self.supplies.box:
+            self.supplies.box.draw(s, t)
+        self.fx.draw(s)
+
+    def overlay(self, out):
+        if self.scene:
+            cinema.overlay(out, self)
+        elif self.result:
+            ui.ending(out, self)
+        else:
+            if self.supplies.box:
+                self.supplies.box.label(out)
+            ui.hud(out, self)
+            cinema.notice(out, self)
+
+
+# Use SDL hardware scancodes so the Russian keyboard layout works too.
+SCAN = {
+    4: "left",
+    7: "right",
+    22: "down",
+    26: "up",
+    8: "skill",
+    9: "basic",
+    20: "guard",
+    6: "ultimate",
+    21: "retry",
+    13: "2basic",
+    14: "2special",
+    15: "2skill",
+    24: "2guard",
+    12: "2ultimate",
+}
+KEY = {
+    pg.K_a: "left",
+    pg.K_d: "right",
+    pg.K_s: "down",
+    pg.K_w: "up",
+    pg.K_LEFT: "2left",
+    pg.K_RIGHT: "2right",
+    pg.K_DOWN: "2down",
+    pg.K_UP: "2up",
+    pg.K_SPACE: "special",
+    pg.K_f: "basic",
+    pg.K_e: "skill",
+    pg.K_q: "guard",
+    pg.K_c: "ultimate",
+    pg.K_j: "2basic",
+    pg.K_k: "2special",
+    pg.K_l: "2skill",
+    pg.K_u: "2guard",
+    pg.K_i: "2ultimate",
+    pg.K_r: "retry",
+    pg.K_ESCAPE: "back",
+    pg.K_RETURN: "enter",
+    pg.K_KP_ENTER: "enter",
+}
+BINDINGS = {
+    "worm": {
+        "up": "up",
+        "down": "down",
+        "basic": "bite",
+        "special": "jump",
+        "skill": "storm",
+    },
+    "emperor": {
+        "up": "lift",
+        "down": "land",
+        "basic": "slash",
+        "special": "wave",
+        "skill": "beam",
+        "guard": "shield",
+        "ultimate": "wrath",
+    },
+}
+
+
+class Game:
+    def __init__(self):
+        pg.mixer.pre_init(22050, -16, 2, 512)
+        pg.init()
+        pg.display.set_caption("Зубы песка • Шай-Хулуд против Императора Человечества")
+        self.out = pg.display.set_mode(RES)
+        pg.display.set_icon(head(2, False))
+        self.world = pg.Surface((W, H))
+        self.desert = Desert()
+        self.audio = Audio()
+        self.audio.music(0)
+        self.fight = None
+        self.page = "menu"
+        self.parent = "menu"
+        self.sel = 0
+        self.first = "worm"
+        self.duel = False
+        self.direct = False
+        self.running = True
+        self.time = 0
+        self.held = set()
+        self.actions = []
+
+    def go(self, page):
+        self.sel = 0
+        self.actions.clear()
+        self.held.clear()
+        if page in ("audio", "help"):
+            self.parent = self.page
+        if page == "pause" and self.page == "fight":
+            self.audio.pause(True)
+        if page in ("fight", "menu"):
+            self.audio.pause(False)
+        if page == "menu":
+            self.fight = None
+            self.audio.stop_effects()
+            self.audio.music(0)
+        self.page = page
+        if page == "setup":
+            self.sel = 4
+
+    def start(self, intro=True):
+        self.go("fight")
+        self.audio.stop_effects()
+        self.fight = Fight(self.audio, self.first, self.duel, self.direct, intro)
+
+    def choose(self):
+        self.audio.play("select")
+        if self.page in ("menu", "pause"):
+            if self.sel == 0:
+                if self.page == "menu":
+                    self.go("setup")
+                else:
+                    self.go("fight")
+            elif self.sel == 3:
+                if self.page == "pause":
+                    self.go("menu")
+                else:
+                    self.running = False
+            else:
+                self.go("help" if self.sel == 1 else "audio")
+        elif self.page == "setup":
+            if self.sel < 2:
+                self.first = ("worm", "emperor")[self.sel]
+            elif self.sel < 4:
+                self.duel = self.sel == 3
+            elif self.sel in (4, 5):
+                self.direct = self.sel == 5
+                self.start()
+            else:
+                self.go("menu")
+        elif self.page == "audio" and self.sel < 2:
+            self.audio.adjust(self.sel, 0.1 if self.audio.volumes[self.sel] < 1 else -1)
+        else:
+            self.go(self.parent)
+
+    def event(self, e):
+        if e.type == pg.QUIT:
+            self.running = False
+            return
+        if e.type == pg.WINDOWFOCUSLOST:
+            self.held.clear()
+            if self.page == "fight" and not self.fight.result:
+                self.go("pause")
+            return
+        if e.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN) and self.page != "fight":
+            for i, box in enumerate(ui.buttons(self.page)):
+                if box.collidepoint(e.pos):
+                    self.sel = i
+                    if e.type == pg.MOUSEBUTTONDOWN and e.button == 1:
+                        if self.page == "audio" and i < 2:
+                            self.audio.adjust(
+                                i,
+                                (e.pos[0] - box.x - 10) / (box.width - 20) - self.audio.volumes[i],
+                            )
+                            self.audio.play("select")
+                        else:
+                            self.choose()
+                    break
+            return
+        if e.type in (pg.KEYDOWN, pg.KEYUP):
+            action = SCAN.get(getattr(e, "scancode", 0), KEY.get(e.key))
+        elif e.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP) and e.button == 1:
+            action = "basic"
+        else:
+            return
+        if not action:
+            return
+        if self.page != "fight" or (not self.duel and action in ("2left", "2right", "2down", "2up")):
+            action = action.removeprefix("2")
+        if e.type in (pg.KEYUP, pg.MOUSEBUTTONUP):
+            self.held.discard(action)
+            return
+        if self.page == "fight":
+            if self.fight.scene and action in ("enter", "special"):
+                self.fight.skip()
+                self.held.clear()
+                self.actions.clear()
+            elif self.fight.result:
+                if action == "retry":
+                    self.start()
+                elif action == "back":
+                    self.go("menu")
+            elif action == "back":
+                self.go("pause")
+            elif self.fight.scene:
+                return
+            else:
+                self.held.add(action)
+                self.actions.append(action)
+        elif action == "back":
+            if self.page == "pause":
+                self.go("fight")
+            elif self.page != "menu":
+                self.go(self.parent)
+        elif self.page == "setup" and action in ("up", "down", "left", "right"):
+            if action in ("left", "right"):
+                if self.sel >= 4:
+                    self.sel = 4 + (self.sel - 4 + (1 if action == "right" else -1)) % 3
+                else:
+                    self.sel = self.sel // 2 * 2 + int(action == "right")
+            else:
+                row = (min(2, self.sel // 2) + (1 if action == "down" else -1)) % 3
+                self.sel = 2 * row + int((self.first == "emperor", self.duel, False)[row])
+            self.audio.play("select")
+        elif action in ("down", "up"):
+            self.sel = (self.sel + (1 if action == "down" else -1)) % len(ui.MENU[self.page])
+            self.audio.play("select")
+        elif action in ("enter", "special"):
+            self.choose()
+        elif action in ("left", "right") and self.page == "audio" and self.sel < 2:
+            self.audio.adjust(self.sel, 0.1 if action == "right" else -0.1)
+            self.audio.play("select")
+
+    def read_side(self, side):
+        prefix = "" if self.first == side else "2"
+        if prefix and not self.duel:
+            return 0, []
+        axis = int(prefix + "right" in self.held) - int(prefix + "left" in self.held)
+        binding = BINDINGS[side]
+        actions = [binding[a[len(prefix) :]] for a in self.actions if a.startswith(prefix) and a[len(prefix) :] in binding]
+        if prefix + "basic" in self.held and binding["basic"] not in actions:
+            actions.append(binding["basic"])
+        return axis, actions
+
+    def tick(self):
+        self.time += STEP
+        if self.page == "fight":
+            self.fight.update(*self.read_side("worm"), *self.read_side("emperor"))
+            self.actions.clear()
+
+    def render(self):
+        s = self.world
+        f = self.fight
+        if not f:
+            self.desert.draw(s, self.time, 320 + 85 * sin(self.time * 0.25))
+            menu_worm(s, self.time)
+            king(s, 521, 191, self.time, -1, "menu", 1, False, 1.88)
+        else:
+            t = f.t + f.cut * STEP
+            self.desert.draw(s, t, 320 + 185 * sin(t * 0.71) if f.scene else f.p.x)
+            f.draw(s)
+            if f.fx.shake > 0:
+                x, y = round(sin(t * 131) * f.fx.shake), round(cos(t * 92) * f.fx.shake)
+                s.scroll(x, y)
+        pg.transform.scale(s, RES, self.out)
+        if f:
+            f.overlay(self.out)
+        if self.page == "setup":
+            ui.setup(self.out, self)
+        elif self.page != "fight":
+            ui.menu(self.out, self.page, self.sel, self.audio)
+        pg.display.flip()
+
+    async def browser_loop(self):
+        import platform
+
+        page = platform.window
+        page.document.getElementById("welcome").style.display = "none"
+        page.canvas.focus()
+        before = time.perf_counter()
+        acc = 0.0
+        while True:
+            now = time.perf_counter()
+            acc += min(0.1, now - before)
+            before = now
+            for event in pg.event.get():
+                self.event(event)
+            if not self.running:
+                page.location.reload()
+                return
+            if acc >= STEP:
+                while acc >= STEP:
+                    self.tick()
+                    acc -= STEP
+                self.render()
+                page.document.body.dataset.scene = self.fight.scene or self.fight.winner or "battle" if self.fight else self.page
+            await asyncio.sleep(0)
+
+    def loop(self):
+        clock = pg.time.Clock()
+        acc = 0
+        while self.running:
+            acc += min(clock.tick(FPS) / 1000, 0.1)
+            for event in pg.event.get():
+                self.event(event)
+            while acc >= STEP:
+                self.tick()
+                acc -= STEP
+            self.render()
+        pg.quit()
+
+
+async def run_game():
+    GameObj = Game()
+    await GameObj.browser_loop()
+
+
+if __name__ == "__main__":
+    if sys.platform == "emscripten":
+        asyncio.run(run_game())
+    else:
+        Game().loop()
