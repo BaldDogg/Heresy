@@ -1,9 +1,69 @@
-"""Ordered player input for two peers running the same fixed-step simulation."""
+"""Fixed-step duel with local prediction and bounded rollback."""
 from settings import pg, CYAN, GOLD
 import interface as ui
 
 KEYS = ("left", "right", "up", "down", "basic", "special", "skill", "guard", "ultimate", "enter", "retry")
 BITS = {name: 1 << idx for idx, name in enumerate(KEYS)}
+
+
+# The bridge packs two 11-bit masks into one JS number. MORE indicates that
+# this packet also confirms later simulated frames. Drain these before rendering.
+MORE = 1 << 23
+HELD = BITS["left"] | BITS["right"] | BITS["basic"]
+
+
+class Checkpoint:
+    """Keep the original object graph (including Horus.mark and King.struck).
+    Copy the mutable parts of combat, never textures, mixer channels or the map.
+    Particle randomness is cosmetic and has no influence on the combat clock.
+    """
+    def __init__(self, game, votes):
+        f = self.fight = game.fight
+        self.votes = votes.copy()
+        self.states = []
+        for obj in (f, f.p, f.b, f.h, f.bot, f.supplies, f.supplies.box, f.fx):
+            if obj is None:
+                continue
+            state = vars(obj).copy()
+            if "cool" in state:
+                state["cool"] = obj.cool.copy()
+            if obj is f.p:
+                state["tail"] = [point[:] for point in obj.tail]
+            elif obj is f.b:
+                state["struck"] = obj.struck.copy()
+            elif obj is f.fx:
+                state["bits"] = obj.bits.copy()
+                state["labels"] = [label[:] for label in obj.labels]
+            self.states.append((obj, state))
+
+    def restore(self, game, match):
+        game.fight = self.fight
+        match.votes = self.votes
+        for obj, state in self.states:
+            obj.__dict__ = state
+
+
+class FrameAudio:
+    """Replay new cues, but never play the same cue twice for a corrected frame."""
+    def __init__(self, audio):
+        self.audio = audio
+        self.heard = set()
+
+    def play(self, name):
+        if name not in self.heard:
+            self.heard.add(name)
+            self.audio.play(name)
+
+    def stop_effects(self):
+        if None not in self.heard:
+            self.heard.add(None)
+            self.audio.stop_effects()
+
+    def music(self, track):
+        self.audio.music(track)
+
+    def radio(self, active):
+        self.audio.radio(active)
 
 
 class Match:
@@ -15,6 +75,8 @@ class Match:
         game.duel, game.direct = True, False
         self.wait = self.leaving = 0
         self.votes = set()
+        self.pending = []
+        self.prediction = 0
 
     def event(self, game, event):
         from main import SCAN, KEY
@@ -52,20 +114,67 @@ class Match:
         game.go(destination)
 
     def tick(self, game):
-        from main import BINDINGS, SIDES
         self.leaving = max(0, self.leaving - 1)
         keys = set(game.actions) | (game.held & {"left", "right", "basic"})
-        data = self.bridge.heresyStep(sum(BITS[k] for k in keys))
+        mine = sum(BITS[k] for k in keys)
+        data = self.bridge.heresyStep(mine)
         if data < 0:
             self.close(game, "lobby")
             return
-        if data:
-            game.actions.clear()
-        if data < 2:
+        if data == 0:
             self.wait += 1
             return
+        game.actions.clear()
         self.wait = 0
-        masks = ((data - 2) % 2048, (data - 2) // 2048)
+        confirmed = []
+        while data >= 2:
+            packet = (data & (MORE - 1)) - 2
+            confirmed.append((packet & 2047, packet >> 11))
+            if not data & MORE:
+                break
+            data = self.bridge.heresyStep(-1)
+        self.advance(game, mine, confirmed)
+
+    def advance(self, game, mine, confirmed):
+        # The input just sampled belongs to the newest frame. Acknowledgements
+        # belong to the oldest pending frames and may arrive in one batch.
+        self.pending.append((mine, None, None, None))
+        replay = False
+        for i, masks in enumerate(confirmed):
+            _, guessed, snapshot, cues = self.pending[i]
+            actual = masks[1-self.index]
+            self.prediction = actual & HELD
+            if guessed is not None and guessed != actual and not replay:
+                snapshot.restore(game, self)
+                replay = True
+            if replay or guessed is None:
+                self.simulate(game, masks, cues)
+        del self.pending[:len(confirmed)]
+        if not self.pending:
+            return
+        # Rewind at most once per packet. Do not predict a second jump, dodge,
+        # scene skip or rematch vote when a single press arrived late.
+        start = 0 if replay else len(self.pending)-1
+        for i in range(start, len(self.pending)):
+            local, _, _, cues = self.pending[i]
+            checkpoint = Checkpoint(game, self.votes)
+            cues = cues or FrameAudio(game.audio)
+            self.pending[i] = local, self.prediction, checkpoint, cues
+            pair = (local, self.prediction)
+            self.simulate(game, pair if self.index == 0 else pair[::-1], cues)
+
+    def simulate(self, game, masks, cues):
+        if cues is None:
+            self.apply(game, masks)
+            return
+        game.fight.fx.audio = cues
+        try:
+            self.apply(game, masks)
+        finally:
+            game.fight.fx.audio = game.audio
+
+    def apply(self, game, masks):
+        from main import BINDINGS, SIDES
         f = game.fight
         if f.scene:
             if any(mask & (BITS["enter"] | BITS["special"]) for mask in masks):

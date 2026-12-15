@@ -91,7 +91,14 @@ async function run() {
     const x = a.heresyStep(i%11), y = b.heresyStep(j%13);
     assert.ok(x>=0 && y>=0);
     if (x) i++; if (y) j++;
-    if (x>=2) left.push(x); if (y>=2) right.push(y);
+    for (const [peer,first,out] of [[a,x,left],[b,y,right]]) {
+      let data=first;
+      while (data>=2) {
+        out.push(data & ((1<<23)-1));
+        if (!(data & (1<<23))) break;
+        data=peer.heresyStep(-1);
+      }
+    }
     await delay(12);
   }
   const n = Math.min(left.length,right.length);

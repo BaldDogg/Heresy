@@ -4,6 +4,9 @@
   const area = document.getElementById('roomActions');
   const msg = document.getElementById('roomState');
   const names = ['Шай-Хулуд', 'Император', 'Хорус'];
+  // Each player may lead by 45 frames. A full history spans both leads,
+  // including a short switch between the direct and the backup connection.
+  const MAX_LEAD = 45, HISTORY = 96;
   const enc = new TextEncoder(), dec = new TextDecoder();
   const random = n => crypto.getRandomValues(new Uint8Array(n));
   const hex = a => Array.from(a, n => n.toString(16).padStart(2,'0')).join('');
@@ -417,44 +420,56 @@
       if (!this.direct() && this.sent && now - this.lastSend > 190) this.flush();
     }
     // Cumulative, numbered inputs survive lost batches and route changes.
-    // Every frame is consumed once and in the same order on both machines.
+    // The engine can display a prediction while waiting for these confirmations.
     accept(data) {
       if (!this.joined || !Array.isArray(data)) return;
-      const [end,masks] = data;
-      if (!Number.isSafeInteger(end) || end <= this.received || end > this.received + 64 ||
-          !Array.isArray(masks) || masks.length > 64 || masks.length < end-this.received ||
+      const [end,masks,ack] = data;
+      if (!Number.isSafeInteger(end) || end <= this.received || end > this.received + HISTORY ||
+          !Array.isArray(masks) || masks.length > HISTORY || masks.length < end-this.received ||
           masks.some(x => !Number.isInteger(x) || x < 0 || x > 2047)) return;
       if (this.remote.length + end - this.received > 100) return fail('Ошибка синхронизации матча.');
+      if (Number.isSafeInteger(ack) && ack > (this.acked || 0) && ack <= this.sent) this.acked = ack;
       this.remote.push(...masks.slice(this.received-end));
       this.received = end;
       this.last = performance.now();
     }
     flush() {
       this.lastSend = performance.now();
-      const packet = [this.sent,this.history.slice()];
+      // Only resupply unacknowledged inputs, with a small overlap for jitter.
+      const count = Math.max(4,this.sent - (this.acked || 0) + 2);
+      const packet = [this.sent,this.history.slice(-count),this.received];
       if (this.direct()) {
         try {
-          if (this.dc.bufferedAmount < 32768) return this.dc.send(JSON.stringify(packet));
+          if (this.dc.bufferedAmount < 8192) return this.dc.send(JSON.stringify(packet));
         } catch { /* Continue from the same frame through the backup route. */ }
         this.disableRTC();
       }
       this.publish('frames',packet);
     }
     step(mask) {
-      if (performance.now() - this.last > 20000 && !this.remote.length) {
-        fail('Соперник перестал отвечать. Создайте комнату заново.');
-        return -1;
+      // A negative mask only drains already matched input. Never sample an
+      // extra action on a frame replayed by the Python simulation.
+      if (mask >= 0) {
+        const now = performance.now();
+        if (now - this.last > 20000 && !this.remote.length) {
+          fail('Соперник перестал отвечать. Создайте комнату заново.');
+          return -1;
+        }
+        if (this.local.length >= MAX_LEAD && !this.remote.length) return 0;
+        const changed = mask !== this.history.at(-1);
+        this.local.push(mask);
+        this.history.push(mask);
+        if (this.history.length > HISTORY) this.history.shift();
+        this.sent++;
+        // Relay key transitions immediately, batch unchanged holds. A direct
+        // channel sends every tick. Limit queued traffic on slow connections.
+        if (this.direct() || this.route === this.tab || this.sent === 1 ||
+            now-this.lastSend >= (changed ? 12 : 65)) this.flush();
       }
-      const fast = this.direct() || this.route === this.tab;
-      if (this.local.length >= (fast ? 10 : 24) && !this.remote.length) return 0;
-      this.local.push(mask);
-      this.history.push(mask);
-      if (this.history.length > 64) this.history.shift();
-      this.sent++;
-      if (fast || this.sent === 1 || performance.now()-this.lastSend >= 95) this.flush();
-      if (!this.remote.length) return 1;
+      if (!this.remote.length || !this.local.length) return 1;
       const mine = this.local.shift(), other = this.remote.shift();
-      return 2 + (this.host ? mine+2048*other : other+2048*mine);
+      const more = this.local.length && this.remote.length ? (1 << 23) : 0;
+      return more + 2 + (this.host ? mine+2048*other : other+2048*mine);
     }
     close() {
       clearTimeout(this.connectTimer);
@@ -471,6 +486,26 @@
   window.heresyPoll = () => setup;
   window.heresyLeave = back;
   window.heresyStep = mask => current?.joined ? current.step(mask) : -1;
+  // Report actual canvas presents, not requestAnimationFrame callbacks.
+  let stats;
+  window.heresyFPS = fps => {
+    if (!stats || stats.hidden) return;
+    const link = current?.joined
+      ? ' · ' + box.dataset.transport + ' · Кадров без ответа — ' + current.local.length
+      : '';
+    stats.textContent = fps + ' FPS' + link;
+  };
+  window.addEventListener('keydown', e => {
+    if (e.code !== 'F3' || !box.hidden) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (!stats) {
+      stats = document.createElement('output');
+      stats.id = 'performance';
+      stats.textContent = 'Измеряем частоту кадров…';
+      document.body.append(stats);
+    } else stats.hidden = !stats.hidden;
+  },true);
   window.addEventListener('pagehide',stop);
   for(const key of ['keydown','keyup','keypress']){
     window.addEventListener(key, e=>{

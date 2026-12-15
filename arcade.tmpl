@@ -20,7 +20,7 @@ async def custom_site():
     w.transfer.hidden = True
     folder = Path("/data/data/{{cookiecutter.archive}}")
     folder.mkdir(exist_ok=True)
-    async with platform.fopen("{{cookiecutter.archive}}.tar.gz", "rb") as f:
+    async with platform.fopen("{{cookiecutter.archive}}.tar.gz?build=rollback1", "rb") as f:
         with tarfile.open(fileobj=f, mode="r:gz") as pkg:
             pkg.extractall(path=folder.as_posix(), filter="tar")
     platform.run_main(PyConfig, loaderhome=folder / "assets", loadermain=None)
@@ -62,6 +62,7 @@ html,body{width:100%;height:100%;margin:0;background:#100b20;overflow:hidden;fon
 #prompt p{font-size:clamp(11px,1.2vw,16px);color:#e5bba0}
 #prompt::before{content:'';display:block;margin:1em auto;width:12px;height:12px;background:#ffb13f;box-shadow:-25px 0 #ea5d3c,25px 0 #fff6ad;animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35;transform:translateY(-5px)}}
+#performance{position:fixed;z-index:15;left:8px;bottom:4px;background:#100b20ef;color:#72fcef;font:bold 14px monospace;padding:4px 9px;pointer-events:none}
 #room{position:fixed;inset:0;z-index:20;background:#100b20de;display:grid;place-items:center;color:#fff4d8}
 #room[hidden]{display:none}
 #room section{padding:clamp(16px,4vw,48px);text-align:center;width:min(92vw,780px);max-height:96vh;overflow:auto;background:#21152f;border:3px solid #ed995b;box-shadow:inset 0 0 0 7px #130e22}

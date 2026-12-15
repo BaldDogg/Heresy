@@ -6,6 +6,7 @@ from math import sin, cos, pi
 class Effects:
     def __init__(self, audio):
         self.audio = audio
+        self.age = 0
         self.bits = []
         self.labels = []
         self.shake = 0
@@ -23,7 +24,7 @@ class Effects:
             angle = r.uniform(-pi, 0 if kind == "sand" else pi)
             v = r.uniform(35, 179) * force
             self.bits.append(
-                [
+                (
                     x + r.uniform(-9, 9),
                     y,
                     v * cos(angle),
@@ -32,7 +33,8 @@ class Effects:
                     r.choice(cs),
                     r.randint(1, 3),
                     kind == "sand",
-                ]
+                    self.age,
+                )
             )
 
     def label(self, x, y, text, c):
@@ -40,19 +42,28 @@ class Effects:
 
     def tick(self):
         self.shake = max(0, self.shake - STEP * 20)
-        for p in self.bits:
-            p[0] += p[2] * STEP
-            p[1] += p[3] * STEP
-            p[3] += (490 if p[7] else 230) * STEP
-            p[4] -= STEP
-        self.bits = [p for p in self.bits[-580:] if p[4] > 0 and p[1] < G + 8]
+        # Keep immutable launch parameters. During rollback, the clock can
+        # advance many steps without integrating every spark on every step.
+        self.age += 1
+        if self.age % 8 == 0:
+            self.bits = [p for p in self.bits[-580:] if (self.age - p[8]) * STEP < p[4]]
         for p in self.labels:
             p[1] -= 36 * STEP
             p[4] -= STEP
         self.labels = [p for p in self.labels if p[4] > 0]
 
     def draw(self, s):
-        for x, y, vx, vy, t, c, r, sand in self.bits:
+        for x, y, vx, vy, t, c, r, sand, birth in self.bits:
+            elapsed = (self.age - birth) * STEP
+            t -= elapsed
+            if t <= 0:
+                continue
+            gravity = 490 if sand else 230
+            y += elapsed * (vy + 0.5 * gravity * (elapsed - STEP))
+            if y >= G + 8:
+                continue
+            x += vx * elapsed
+            vy += gravity * elapsed
             if sand:
                 pg.draw.rect(s, c, (x, y, r, r))
             else:

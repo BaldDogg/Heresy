@@ -659,3 +659,80 @@ class TestGame(unittest.TestCase):
             game.tick()
             self.assertEqual(game.page,"lobby")
             self.assertIsNone(game.net)
+
+class RollbackTests(unittest.TestCase):
+    def make_game(self, code, intro=False):
+        from netplay import Match
+        g = Game()
+        g.net = Match(g, None, code)
+        g.start(intro)
+        return g
+
+    def state(self, g):
+        f = g.fight
+        return (f.frames, f.cut, f.scene, f.winner, f.result, f.slow,
+                f.supplies.count, vars(f.supplies.box) if f.supplies.box else None,
+                [(k, u.hp, u.x, u.y, u.cool, getattr(u, "state", None))
+                 for k, u in f.roster.items()], f.p.tail, f.p.stamina, f.p.buried,
+                f.p.storm, f.b.phase, f.b.left, g.net.votes)
+
+    def test_move_before_remote_input(self):
+        from netplay import BITS
+        for index in (0, 1):
+            g = self.make_game(101 + index * 100)
+            unit = g.fight.roster[g.fight.local]
+            start_x = unit.x
+            g.net.advance(g, BITS["right" if not index else "left"], [])
+            self.assertNotEqual(unit.x, start_x)
+            self.assertEqual(g.fight.frames, 1)
+
+    def test_late_inputs_match_reference(self):
+        from netplay import BITS
+        from random import Random
+        for code in (101, 102, 121):
+            rng = Random(303)
+            base, a, b = [self.make_game(c, True) for c in (code, code, code+100)]
+            queues = [[], []]
+            for t in range(1200):
+                commands = []
+                for i in (0, 1):
+                    mask = BITS["right" if not i else "left"] if t % 187 < 121 else 0
+                    if t % 95 < 50:
+                        mask |= BITS["basic"]
+                    if rng.random() < 0.1:
+                        mask |= 1 << rng.choice([2,3,5,6,7,8])
+                    commands.append(mask)
+                if t == 4:
+                    commands[1] = BITS["enter"]
+                base.net.apply(base, commands)
+                for i, g in enumerate((a,b)):
+                    queues[i].append(commands)
+                    flush = t % 60 == 59 or len(queues[i]) == 45 or rng.random() < .05
+                    g.net.advance(g, commands[i], queues[i] if flush else [])
+                    if flush:
+                        queues[i].clear()
+                        self.assertEqual(self.state(g), self.state(base), (code, t, i))
+
+    def test_rollback_of_finish_and_rematch(self):
+        from netplay import BITS
+        base = self.make_game(101)
+        g = self.make_game(101)
+        for obj in (base,g):
+            obj.fight.b.x = obj.fight.p.x + 44
+            obj.fight.b.hp = 25
+        bite, guard = BITS["basic"], BITS["guard"]
+        inputs = [(0,guard), (bite,0)]
+        g.net.advance(g,0,[])
+        g.net.advance(g,bite,[])
+        self.assertEqual(g.fight.scene,"finish")
+        for pair in inputs+[(0,0)]:
+            base.net.apply(base,pair)
+        g.net.advance(g,0,inputs+[(0,0)])
+        self.assertEqual(self.state(g),self.state(base))
+        self.assertIsNone(g.fight.winner)
+        g.fight.result="win"
+        retry = BITS["retry"]
+        g.net.advance(g, retry, [])
+        g.net.advance(g, 0, [(retry,retry),(0,0)])
+        self.assertEqual(g.fight.scene, "intro")
+        self.assertFalse(g.net.votes)

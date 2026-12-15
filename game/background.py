@@ -212,6 +212,13 @@ class Desert:
             line(f, "#ab3834", (x - a, y + a // 2), (x, y))
         self.wind = [(rr(0, W), rr(134, G), rr(6, 33)) for i in range(52)]
 
+        # No blending needed for fully painted sky and floor. Only blit the
+        # visible strips of the transparent planes behind the fighters.
+        self.sky = sky.convert()
+        self.floor = f.subsurface((0,G,W,H-G)).convert()
+        self.rocks = rocks.subsurface((0,60,720,200)).copy()
+        self.dunes = [layer.subsurface((0,170,720,G-170)).copy() for layer in self.dunes]
+
     def draw(self, s, t, focus=320):
         u = (focus - 320) / 320
         s.blit(self.sky, (-40 - round(u * 3), 0))
@@ -222,10 +229,10 @@ class Desert:
             (563, 120, 0.58),
         ]:
             ship(s, x - 9 * u - 10 * sin(t * 0.09), y + sin(t * 0.7 + x) * 1.5, k)
-        s.blit(self.rocks, (-40 - round(u * 11), 0))
+        s.blit(self.rocks, (-40 - round(u * 11), 60))
         for i, layer in enumerate(self.dunes):
-            s.blit(layer, (-40 - round(u * (17 + 10 * i)), 0))
-        s.blit(self.floor, (0, 0))
+            s.blit(layer, (-40 - round(u * (17 + 10 * i)), 170))
+        s.blit(self.floor, (0, G))
         for x, y, v in self.wind:
             xx = (x - t * v) % W
             yy = y + 3 * sin(t + x)

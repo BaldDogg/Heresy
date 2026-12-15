@@ -176,23 +176,31 @@ def head(jaw, blink):
     return s
 
 
+@lru_cache(360)
+def ring_frame(i, angle, scale):
+    stamp = pg.transform.rotate(plate(i % 2), -angle)
+    return pg.transform.scale_by(stamp, scale * max(0.18, 1 - i * 0.044))
+
+
 def segment(s, x, y, tangent, i, scale=1):
-    img = plate(i % 2)
-    stamp = pg.transform.rotate(img, -tangent)
-    size = scale * max(0.18, 1 - i * 0.044)
-    middle(s, pg.transform.scale_by(stamp, size), x, y)
+    if -120 < x < 760 and -120 < y < 480:
+        middle(s, ring_frame(i, round(tangent / 3) * 3, scale), x, y)
 
 
-def mouth(s, x, y, t, facing=1, angle=0, wide=False, scale=1, hurt=False):
-    a = 3 if wide else int(1.45 + 1.35 * sin(t * 4))
-    img = head(a, t % 3.8 < 0.12)
+@lru_cache(84)
+def mouth_frame(jaw, blink, facing, angle, hurt):
+    img = head(jaw, blink)
     if hurt:
         img = img.copy()
         img.fill((150, 55, 50, 0), special_flags=pg.BLEND_RGBA_ADD)
     img = pg.transform.rotate(img, angle)
-    if facing < 0:
-        img = pg.transform.flip(img, True, False)
-    middle(s, pg.transform.scale_by(img, scale), x, y)
+    return pg.transform.flip(img, True, False) if facing < 0 else img
+
+
+def mouth(s, x, y, t, facing=1, angle=0, wide=False, scale=1, hurt=False):
+    a = 3 if wide else int(1.45 + 1.35 * sin(t * 4))
+    img = mouth_frame(a, t % 3.8 < 0.12, facing, round(angle), hurt)
+    middle(s, img if scale == 1 else pg.transform.scale_by(img, scale), x, y)
 
 
 def menu_worm(s, t):
@@ -406,6 +414,7 @@ def boots(s, t, walk, black=False):
             eagle(s, x, y - 20, 8)
 
 
+@lru_cache(48)
 def monarch(t, pose="idle", phase=1, walk=False):
     s = surf(220, 210)
     y = 75 + round(1.6 * sin(t * 4)) + (5 if pose == "rest" else 0)
@@ -541,16 +550,31 @@ def monarch(t, pose="idle", phase=1, walk=False):
 
 
 def king(s, x, y, t, facing=-1, pose="idle", phase=1, walk=False, scale=1, hurt=False):
-    img = monarch(t, pose, phase, walk)
+    # Animate the detailed armour independently of movement and hit detection.
+    img = monarch(int(t * 24) / 24, pose, phase, walk)
     if facing == 1:
         img = pg.transform.flip(img, True, False)
     if hurt:
+        img = img.copy()
         img.fill((130, 100, 85, 0), special_flags=pg.BLEND_RGBA_ADD)
     middle(s, pg.transform.scale_by(img, scale), x, y)
 
 
 def horus(s, x, y, t, scale=1.42, facing=1, walk=False, casting=False, flash=False):
-    """Horus drops into frame in black plate with a wolf pelt and red gorget."""
+    # The pelt, boots and casting effects repeat every pi/2 seconds.
+    phase = int(t * 80 / pi) % 40
+    img = horus_frame(phase, walk, casting)
+    if flash:
+        img = img.copy()
+        img.fill((117, 52, 61, 0), special_flags=pg.BLEND_RGBA_ADD)
+    if facing < 0:
+        img = pg.transform.flip(img, True, False)
+    middle(s, pg.transform.scale_by(img, max(0.01, scale)), x, y)
+
+
+@lru_cache(64)
+def horus_frame(phase, walk, casting):
+    t = phase * pi / 80
     img = surf(220, 210)
     boots(img, t, walk, True)
     for i in range(9):
@@ -661,8 +685,4 @@ def horus(s, x, y, t, scale=1.42, facing=1, walk=False, casting=False, flash=Fal
             )
         jewel(img, 111, 105, 10)
         diamond(img, EBONY, 111, 105, 3, 9)
-    if flash:
-        img.fill((117, 52, 61, 0), special_flags=pg.BLEND_RGBA_ADD)
-    if facing < 0:
-        img = pg.transform.flip(img, True, False)
-    middle(s, pg.transform.scale_by(img, max(0.01, scale)), x, y)
+    return img

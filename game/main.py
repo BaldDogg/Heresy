@@ -594,6 +594,9 @@ class Game:
         page.canvas.focus()
         before = time.perf_counter()
         acc = 0.0
+        body = page.document.body
+        sample_start, presents = before, 0
+        previous_scene = None
         while True:
             now = time.perf_counter()
             acc += min(0.1, now - before)
@@ -603,12 +606,20 @@ class Game:
             if not self.running:
                 page.location.reload()
                 return
-            if acc >= STEP:
-                while acc >= STEP:
+            # Tolerate small requestAnimationFrame jitter around 16.67 ms.
+            # Retain the fractional time so simulation speed never drifts.
+            if acc >= STEP - 0.002:
+                while acc >= STEP - 0.002:
                     self.tick()
                     acc -= STEP
                 self.render()
-                page.document.body.dataset.scene = self.fight.scene or self.fight.winner or "battle" if self.fight else self.page
+                presents += 1
+                if now - sample_start >= 1:
+                    page.heresyFPS(round(presents / (now - sample_start)))
+                    sample_start, presents = now, 0
+                scene = self.fight.scene or self.fight.winner or "battle" if self.fight else self.page
+                if previous_scene != scene:
+                    body.dataset.scene = previous_scene = scene
             await asyncio.sleep(0)
 
     def loop(self):
