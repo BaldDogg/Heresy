@@ -79,7 +79,7 @@ html,body{width:100%;height:100%;margin:0;background:#100b20;overflow:hidden;fon
 <body>
 <div id="room" hidden><section role="dialog" aria-modal="true" aria-label="Сетевая дуэль">
 <h2>СЕТЕВАЯ ДУЭЛЬ</h2><p id="roomState" aria-live="polite"></p><div id="roomActions"></div>
-<small>Комнаты работают через PeerJS Cloud. Игра идёт через WebRTC напрямую или через ретранслятор. Соперник может видеть твой IP-адрес. Передавай код только другу.<br>У каждого свои WASD, F, Пробел, E, Q, C. Esc дважды — выйти из боя.</small>
+<small>WebRTC с резервным каналом через EMQX или shiftr.io. Соперник может видеть твой IP-адрес. Передавай код только друзьям.</small>
 </section></div>
 <script>/* ROOM_CLIENT */</script>
 <canvas id="canvas" class="emscripten" width="1280" height="720" tabindex="0" oncontextmenu="event.preventDefault()" aria-label="Зубы песка"></canvas>
