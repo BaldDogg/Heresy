@@ -29,12 +29,12 @@ async def custom_site():
     main = folder / "assets" / "main.py"
     __import__(__name__).__file__ = main
     if not w.MM.UME:
-        w.infobox.innerText = "Нажми, чтобы включить звук и продолжить"
+        w.infobox.dataset.stage = "click"
         while not w.MM.UME:
             await asyncio.sleep(.1)
     await TopLevel_async_handler.start_toplevel(platform.shell, console=False)
     __import__(__name__).__file__ = main
-    w.infobox.innerText = "Готовим арену…"
+    w.infobox.dataset.stage = "ready"
     await shell.source(main)
     w.config.gui_divider = 1
     w.window_resize()
@@ -73,6 +73,11 @@ html,body{width:100%;height:100%;margin:0;background:#100b20;overflow:hidden;fon
 <script>
 const splash=document.getElementById('welcome');
 const label=document.getElementById('infobox');
+new MutationObserver(()=>{
+    label.textContent=label.dataset.stage==='click'
+        ? 'Нажми, чтобы включить звук и продолжить'
+        : 'Готовим арену…';
+}).observe(label,{attributes:true,attributeFilter:['data-stage']});
 function unlock(){
     if (window.MM) window.MM.UME=true;
     if (window.SDL2?.audioContext?.state==='suspended') window.SDL2.audioContext.resume();
