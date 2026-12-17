@@ -430,7 +430,7 @@ def setup(s, g):
         frame(s,170,135,940,450,"#241634",GOLD,20)
         text(s,"ОНЛАЙН • КОМНАТЫ",640,215,36,GOLD)
         text(s,"Для игры по коду откройте веб-версию на обоих компьютерах.",640,307,22)
-        text(s,"balddogg.github.io/Heresy/",640,380,29,CYAN)
+        text(s,"Попросите у друга ссылку на игру.",640,380,29,CYAN)
         r=buttons("webinfo")[0]
         frame(s,*r,"#ffb23f",WHITE)
         text(s,"Назад",640,r.centery,23,INK,shadow=False)
