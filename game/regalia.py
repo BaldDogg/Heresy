@@ -202,6 +202,9 @@ def sprite(key, phase, walk, pose):
 
 
 def champion(s, key, x, y, t, z, face, walk=False, pose="idle", hurt=False):
+    if key == "leto":
+        from atreides import draw_leto
+        return draw_leto(s, x, y, t, z, face, walk, pose, hurt)
     img = sprite(key, int(t * 16) % 24, walk, pose)
     if hurt:
         img = img.copy()

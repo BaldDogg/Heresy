@@ -3,7 +3,7 @@
   const box = document.getElementById('room');
   const area = document.getElementById('roomActions');
   const msg = document.getElementById('roomState');
-  const names = ['Шай-Хулуд', 'Император', 'Хорус', 'Кёрз', 'Лоргар', 'Лев', 'Сангвиний', 'Феррус Манус', 'Фулгрим', 'Леман Русс', 'Магнус', 'Рогал Дорн', 'Пертурабо', 'Джагатай', 'Мортарион', 'Вулкан', 'Коракс', 'Ангрон', 'Жиллиман', 'Альфарий'];
+  const names = ['Шай-Хулуд', 'Император', 'Хорус', 'Кёрз', 'Лоргар', 'Лев', 'Сангвиний', 'Феррус Манус', 'Фулгрим', 'Леман Русс', 'Магнус', 'Рогал Дорн', 'Пертурабо', 'Джагатай', 'Мортарион', 'Вулкан', 'Коракс', 'Ангрон', 'Жиллиман', 'Альфарий', 'Лето II'];
   // Each player may lead by 45 frames. A full history spans both leads,
   // including a short switch between the direct and the backup connection.
   const MAX_LEAD = 45, HISTORY = 96;
@@ -77,7 +77,7 @@
   async function roomKeys(code) {
     const raw = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2',false,['deriveBits']);
     const bits = new Uint8Array(await crypto.subtle.deriveBits({
-      name:'PBKDF2',salt:enc.encode('heresy-duel-v5'),iterations:180000,hash:'SHA-256'
+      name:'PBKDF2',salt:enc.encode('heresy-duel-v6'),iterations:180000,hash:'SHA-256'
     },raw,384));
     const key = await crypto.subtle.importKey('raw',bits.slice(16),'AES-GCM',false,['encrypt','decrypt']);
     return {prefix:'heresy5/'+hex(bits.slice(0,16))+'/',key};
@@ -346,7 +346,7 @@
       this.tried = true;
       try {
         const pc = this.createRTC();
-        this.attach(pc.createDataChannel('duel-v5',{ordered:true}));
+        this.attach(pc.createDataChannel('duel-v6',{ordered:true}));
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         this.publish('rtc',{sdp:offer.sdp});
@@ -370,7 +370,7 @@
       }
     }
     attach(dc) {
-      if (this.dc || dc.label !== 'duel-v5' || this !== current) return dc.close();
+      if (this.dc || dc.label !== 'duel-v6' || this !== current) return dc.close();
       this.dc = dc;
       dc.onopen = () => {this.lastDirect = performance.now(); this.transport();};
       dc.onmessage = ({data}) => {

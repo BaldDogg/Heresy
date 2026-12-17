@@ -764,17 +764,17 @@ class LegionTests(unittest.TestCase):
         g=Game()
         g.go("setup")
         seen=set()
-        for page in range(4):
+        for page, fighters in enumerate(interface.PAGES):
             self.assertEqual(g.pick_page,page)
             g.sel=0
-            for i in range(5):
+            for key in fighters:
                 g.choose()
-                self.assertEqual(g.first,SIDES[page*5+i])
+                self.assertEqual(g.first,key)
                 seen.add(g.first)
                 g.event(pg.event.Event(pg.KEYDOWN,key=pg.K_RIGHT))
             g.render()
             g.event(pg.event.Event(pg.KEYDOWN,key=pg.K_PAGEDOWN))
-        self.assertEqual(len(seen),20)
+        self.assertEqual(seen,set(SIDES))
         self.assertEqual(g.pick_page,0)
         g.sel=12
         g.choose()
@@ -785,10 +785,70 @@ class LegionTests(unittest.TestCase):
         g.choose()
         self.assertEqual((g.first,g.second),("curze","lion"))
 
+    def test_new_roster_slot(self):
+        from main import SIDES
+        self.assertEqual(list(map(len, interface.PAGES)), [6,5,5,5])
+        self.assertEqual(interface.fighter_count(len(SIDES)), "21 БОЕЦ")
+        self.assertEqual(SIDES[20], "leto")
+        g = self.g
+        g.go("setup")
+        for idx,other in [(18,13), (19,15)]:
+            rect = interface.buttons("setup",0)[idx]
+            self.assertLessEqual(rect.right,1185)
+            g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+            self.assertEqual(g.first if idx==18 else g.second,"leto")
+            g.turn_page(1)
+            self.assertEqual(g.sel,other)
+            g.turn_page(-1)
+
+    def test_leto(self):
+        from main import Fight
+        from netplay import Match
+        from echoes import ECHO
+        for other in ("emperor","worm"):
+            self.assertIn(("leto", other), ECHO)
+            self.assertIn((other, "leto"), ECHO)
+        f = Fight(self.g.audio,"leto",True,True,False,"emperor")
+        self.assertEqual(f.live(), ["leto","emperor","horus"])
+        u = f.roster["leto"]
+        u.x, f.b.x = 200, 320
+        u.begin("skill",f.b,f.fx,False)
+        for i in range(60):
+            u.update([f.b],i/60,f.fx,(0,()),1)
+        self.assertEqual(f.b.x,395)
+        u.cool["special"] = 3
+        u.begin("guard",f.b,f.fx,False)
+        for source, expected in (("storm",3),("blade",0),("blade",3)):
+            u.hurt(71,f.fx,source)
+            self.assertEqual(u.cool["special"],expected)
+            self.assertEqual(u.hp,855)
+            u.cool["special"] = 3
+        for code in (12010,21920):
+            g=Game()
+            g.net=Match(g,None,code)
+            g.start(False)
+            self.assertEqual(g.fight.local,"leto")
+            self.assertIn("leto",g.fight.pair)
+
+    def test_golden_path(self):
+        from main import Fight
+        for action, step_aside, hp in (("skill",False,500), ("ultimate",False,434), ("ultimate",True,500)):
+            f = Fight(self.g.audio, "leto", True, False, False, "worm")
+            f.p.x = 320
+            f.p.act("down", f.fx)
+            u = f.roster["leto"]
+            u.begin(action, f.p, f.fx, False)
+            if step_aside:
+                f.p.x += 82
+            for i in range(72):
+                u.update([f.p], i/60, f.fx, (0, ()), 1)
+            self.assertTrue(f.p.buried)
+            self.assertEqual(f.p.hp, hp)
+
     def test_story_branches(self):
         from echoes import ECHO
         from main import SIDES, Fight
-        self.assertEqual(len(ECHO),114)
+        self.assertEqual(len(ECHO),118)
         for (a,b),(place,kind,quote,ending) in ECHO.items():
             self.assertIn(a,SIDES)
             self.assertIn(b,SIDES)
@@ -809,7 +869,7 @@ class LegionTests(unittest.TestCase):
     def test_champion_skills(self):
         from main import Fight
         from legions import BIND, PROFILES, HP
-        self.assertEqual(len(PROFILES),17)
+        self.assertEqual(len(PROFILES),18)
         for k in PROFILES:
             for tag in BIND:
                 f=Fight(self.g.audio,k,True,False,False,"emperor")

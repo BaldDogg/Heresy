@@ -146,6 +146,8 @@ def splash(s, key, t, face=1):
     tint(s, BLACK, 145)
     c = COLORS[key]
     x = 210 if face == 1 else 427
+    if key == "leto":
+        x -= 46 * face
     sparks(s, x, 181, t, 94, c)
     for i in range(20):
         h = 47 + i * 14
@@ -261,6 +263,10 @@ def finish(s, winner, victim, j, t):
         return
     if j < 90:
         splash(s, winner, j / 90)
+        return
+    if winner == "leto" or (victim == "leto" and (winner, victim) in ECHO):
+        from atreides import finale
+        finale(s, winner, victim, j, t)
         return
     if (winner,victim) in ECHO or winner in PROFILES:
         duel(s,winner,victim,j,t)
@@ -412,7 +418,7 @@ def overlay(s, f):
         if f.expanded or ("horus" in f.pair and not f.direct):
             top = "ДУЭЛЬ   /   АРРАКИС"
             text(s, "VS", 640, 357, 56, WHITE)
-            caption = "    ×    ".join(NAMES[k] for k in f.pair)
+            caption = "    ×    ".join("ЛЕТО II АТРЕЙДЕС" if k == "leto" else NAMES[k] for k in f.pair)
         elif f.direct and j >= 301:
             caption = "ТРОЕ НА АРЕНЕ"
     elif f.scene == "arrival":

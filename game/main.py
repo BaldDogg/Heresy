@@ -431,6 +431,13 @@ class Game:
             self.fight.online = True
             self.fight.local = self.fight.pair[self.net.index]
 
+    def turn_page(self, delta):
+        self.pick_page = (self.pick_page+delta) % len(ui.PAGES)
+        if self.sel in ui.SLOTS:
+            row,col = ui.selection_at(self.sel)
+            ids = ui.setup_rows(self.pick_page)[row]
+            self.sel = ids[min(col,len(ids)-1)]
+
     def choose(self):
         self.audio.play("select")
         if self.page in ("menu", "pause"):
@@ -449,10 +456,7 @@ class Game:
         elif self.page == "setup":
             if self.sel in ui.SLOTS:
                 row, col = ui.selection_at(self.sel)
-                index = self.pick_page*5 + col
-                if index>=len(SIDES):
-                    return
-                key=SIDES[index]
+                key = ui.PAGES[self.pick_page][col]
                 if row==0:
                     old=self.first
                     self.first=key
@@ -462,7 +466,7 @@ class Game:
                         self.first=opponent(key,self.second)
                     self.second=key
             elif self.sel in (16,17):
-                self.pick_page = (self.pick_page + (1 if self.sel==17 else -1)) % ((len(SIDES)+4)//5)
+                self.turn_page(1 if self.sel==17 else -1)
                 self.sel=0
             elif self.sel == 11:
                 if self.web:
@@ -500,7 +504,7 @@ class Game:
                 self.go("pause")
             return
         if e.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN) and self.page != "fight":
-            for i, box in enumerate(ui.buttons(self.page)):
+            for i, box in enumerate(ui.buttons(self.page,self.pick_page)):
                 if box.collidepoint(e.pos):
                     self.sel = i
                     if e.type == pg.MOUSEBUTTONDOWN and e.button == 1:
@@ -515,7 +519,7 @@ class Game:
                     break
             return
         if self.page=="setup" and e.type==pg.KEYDOWN and e.key in (pg.K_PAGEUP,pg.K_PAGEDOWN):
-            self.pick_page=(self.pick_page+(1 if e.key==pg.K_PAGEDOWN else -1))%((len(SIDES)+4)//5)
+            self.turn_page(1 if e.key==pg.K_PAGEDOWN else -1)
             return
         if e.type in (pg.KEYDOWN, pg.KEYUP):
             action = SCAN.get(getattr(e, "scancode", 0), KEY.get(e.key))
@@ -555,7 +559,7 @@ class Game:
             elif self.page != "menu":
                 self.go(self.parent)
         elif self.page == "setup" and action in ("up", "down", "left", "right"):
-            rows = ui.SETUP_ROWS
+            rows = ui.setup_rows(self.pick_page)
             if self.sel in (16,17): self.sel=0
             row, col = next((r, row.index(self.sel)) for r,row in enumerate(rows) if self.sel in row)
             if action in ("left", "right"):

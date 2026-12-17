@@ -5,6 +5,26 @@ from settings import pg, line, dot, poly, diamond, WHITE, GOLD, clamp, G
 
 # Location, visual motif, spoken line, epilogue. Lines are original to this game.
 ECHO = {
+    ("leto", "worm"): (
+        "ВЕЛИКАЯ ПУСТЫНЯ", "sand",
+        "Ты слышишь мой зов. Вспомни, кем мы были.",
+        "Два ритма слились. Пески повинуются Лето.",
+    ),
+    ("worm", "leto"): (
+        "ВЕЛИКАЯ ПУСТЫНЯ", "sand",
+        "ГРРРРРРРРРРРРРРРРР!",
+        "Пустыня вернула себе своего бога.",
+    ),
+    ("leto", "emperor"): (
+        "МОСТ НАД РЕКОЙ", "bridge",
+        "Я видел все твои победы. Этой среди них нет.",
+        "Золотой путь пережил золотой трон.",
+    ),
+    ("emperor", "leto"): (
+        "МОСТ НАД РЕКОЙ", "bridge",
+        "Я видел, как ты смотришь на воду.",
+        "Река унесла пророчество Лето.",
+    ),
     ("curze", "lorgar"): (
         "ИССТВАН V",
         "raven",

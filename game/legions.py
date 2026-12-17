@@ -24,6 +24,7 @@ PROFILES = {
     "angron": ("Ангрон", "XII · Пожиратели Миров", "Ярость", 813, "#ff785f", "ГВОЗДИ МЯСНИКА"),
     "guilliman": ("Жиллиман", "XIII · Ультрамарины", "Тактика", 802, "#77b6ff", "ГНЕВ УЛЬТРАМАРА"),
     "alpharius": ("Альфарий", "XX · Альфа-Легион", "Обман", 701, "#67efdc", "ВТОРАЯ ГОЛОВА"),
+    "leto": ("Лето II", "Бог-Император Дюны", "Предвидение", 855, "#70e1ff", "ЗОЛОТОЙ ПУТЬ"),
 }
 SPEED = {
     "curze": 204,
@@ -43,6 +44,7 @@ SPEED = {
     "angron": 179,
     "guilliman": 165,
     "alpharius": 194,
+    "leto": 142,
 }
 SIDES = BASE + tuple(PROFILES)
 TITLES = dict(zip(BASE, ("Шай-Хулуд", "Император", "Хорус")))
@@ -171,6 +173,13 @@ MOVES = {
         ("Мираж", 5.3, 0, 0, 0, "veil"),
         ("Гидра", 11.8, 1.04, 106, 76, "choir"),
     ),
+    "leto": (
+        ("Хвост", 1.01, 0.31, 52, 61, "near"),
+        ("Таран", 3.9, 0.55, 56, 72, "charge"),
+        ("Голос", 5.2, 0.65, 54, 76, "voice"),
+        ("Видение", 7.8, 0, 0, 0, "oracle"),
+        ("Путь", 12, 1.1, 101, 56, "choir"),
+    ),
 }
 
 
@@ -186,6 +195,7 @@ class Champion:
         self.zones = ()
         self.think, self.turn = 0.7, 0
         self.speed = SPEED[key]
+        self.oracle_ready = False
         self.rebirth = key == "vulkan"
         self.buffer = None
 
@@ -196,7 +206,13 @@ class Champion:
     def hurt(self, damage, fx, source):
         if self.shield:
             if source != "storm":
-                fx.label(self.x, self.y - 50, "УКЛОНЕНИЕ" if self.key == "curze" else "ОБЕРЕГ", PROFILES[self.key][4])
+                caption = "УКЛОНЕНИЕ" if self.key == "curze" else "ОБЕРЕГ"
+                if self.oracle_ready:
+                    self.oracle_ready = False
+                    self.cool["special"] = 0
+                    caption = "ТАРАН ГОТОВ"
+                    fx.burst(self.x, self.y, 22, "ice")
+                fx.label(self.x, self.y - 50, caption, PROFILES[self.key][4])
                 fx.audio.play("block")
             return False
         self.hp = max(0, self.hp - damage)
@@ -236,6 +252,7 @@ class Champion:
         _, cool, delay, _, r, mode = self.move
         self.cool[key] = cool
         if not delay:
+            self.oracle_ready = mode == "oracle"
             self.shield = 0.72 if mode == "veil" else (1.84 if self.key == "dorn" else 1.39)
             fx.audio.play("block")
             return
@@ -312,6 +329,8 @@ class Champion:
                         else:
                             unit.hurt(damage, fx, self.key)
                         if unit.hp < old:
+                            if mode == "voice":
+                                unit.x = clamp(unit.x + (75 if unit.x >= self.x else -75), 42, 598)
                             if mode == "pull":
                                 unit.x = clamp(self.x + 63 * self.face, 42, 598)
                             if mode == "leech":
@@ -335,6 +354,9 @@ class Champion:
                     diamond(s, WHITE, x + r * d, G - 4, 3, 6)
                     for i in range(7):
                         dot(s, color, x + d * r, G - 10 - (i * 18 + t * 65) % 126, 1)
+            elif self.key == "leto":
+                from atreides import impact
+                impact(s, mode, self.x, self.face, x, r, t)
             elif mode in ("pull", "leech"):
                 for n in range(13):
                     a = n / 12

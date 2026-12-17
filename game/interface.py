@@ -18,8 +18,31 @@ from settings import (
 )
 from emperor import WARN
 from legions import SIDES, TITLES, PROFILES, HP, BIND, MOVES as SKILLS
-SETUP_ROWS = ((0,1,7,12,13),(2,3,11),(8,9,10,14,15),(4,5,6))
+from background import mix
+
+
+def roster_pages(sides):
+    """Keep the original four pages and the wire order independent."""
+    pages = [sides[i:i+5] for i in range(0,20,5)]
+    for i, key in enumerate(sides[20:]):
+        if i < 4:
+            pages[i] += (key,)
+        elif (i-4) % 6 == 0:
+            pages.append((key,))
+        else:
+            pages[-1] += (key,)
+    return tuple(pages)
+
+
+PAGES = roster_pages(SIDES)
+SETUP_ROWS = ((0,1,7,12,13,18),(2,3,11),(8,9,10,14,15,19),(4,5,6))
 SLOTS = SETUP_ROWS[0]+SETUP_ROWS[2]
+
+
+def setup_rows(page):
+    n = len(PAGES[page])
+    top, modes, bottom, start = SETUP_ROWS
+    return top[:n], modes, bottom[:n], start
 
 
 def selection_at(index):
@@ -27,7 +50,14 @@ def selection_at(index):
     return row,SETUP_ROWS[row].index(index)
 
 
-from background import mix
+def fighter_count(n):
+    label = "БОЙЦОВ"
+    if n % 100 not in range(11, 15):
+        if n % 10 == 1:
+            label = "БОЕЦ"
+        elif n % 10 in (2, 3, 4):
+            label = "БОЙЦА"
+    return f"{n} {label}"
 
 
 @lru_cache(None)
@@ -123,17 +153,18 @@ MENU = {
 }
 
 
-def buttons(page):
+def buttons(page, pick_page=0):
     if page == "webinfo":
         return [pg.Rect(474, 478, 332, 60)]
     if page == "setup":
-        rects = [None] * (18 if len(SIDES)>5 else 16)
-        for ids,y,h in zip(SETUP_ROWS,(101,311,416,568),(194,54,76,58)):
-            span=216 if len(ids)==5 else 360
+        rows = setup_rows(pick_page)
+        rects = [pg.Rect(0,0,0,0) for _ in range(20)]
+        for ids,y,h in zip(rows,(101,311,416,568),(194,54,76,58)):
+            span = min(360,1080//len(ids))
+            start = 645 - span*len(ids)//2
             for col, idx in enumerate(ids):
-                rects[idx]=pg.Rect(105+span*col,y,span-10,h)
-        if len(SIDES)>5:
-            rects[16:]=[pg.Rect(44,160,50,73),pg.Rect(1186,160,50,73)]
+                rects[idx]=pg.Rect(start+span*col,y,span-10,h)
+        rects[16:18]=[pg.Rect(44,160,50,73),pg.Rect(1186,160,50,73)]
         return rects
     return [
         pg.Rect(
@@ -161,7 +192,7 @@ def menu(s, page, selected, audio):
         ornament(s, 640, 172, 319, GOLD)
         frame(s, 325, 149, 630, 46, INK, "#ed8047", 14)
         text(s, "ШАЙ-ХУЛУД   ПРОТИВ   ИМПЕРАТОРА ЧЕЛОВЕЧЕСТВА", 640, 171, 22, WHITE)
-        text(s, "20 БОЙЦОВ", 640, 663, 17, "#ffc391")
+        text(s, fighter_count(len(SIDES)), 640, 663, 17, "#ffc391")
         ornament(s, 640, 663, 108, "#bc675a")
     else:
         shade(s, 164)
@@ -191,7 +222,7 @@ def menu(s, page, selected, audio):
                     19,
                     GOLD if not j else CYAN if i < 2 else WHITE,
                 )
-        text(s,"Остальные примархи    •    F, Пробел, E — атаки     Q — защита     C — особый приём",640,446,17,CYAN)
+        text(s,"Лето II и остальные примархи    •    F, Пробел, E — атаки     Q — защита     C — особый приём",640,446,17,CYAN)
         line(s, "#784059", (222, 463), (1058, 463), 2)
         text(s, "Гнев и обвал пробивают песок. Через секунду под землёй опасна и волна.", 640, 490, 20, GOLD)
         text(
@@ -410,17 +441,16 @@ def setup(s, g):
     second=g.second if g.second and g.first!=g.second else ("emperor" if g.first=="worm" else "worm")
     text(s,"ИГРОК 1   /   "+TITLES[g.first].upper(),109,79,16,CYAN,"left")
     if len(SIDES)>5:
-        text(s,f"PgUp   {g.pick_page+1} / {(len(SIDES)+4)//5}   PgDn",1170,79,16,WHITE,"right")
+        text(s,f"PgUp   {g.pick_page+1} / {len(PAGES)}   PgDn",1170,79,16,WHITE,"right")
     text(s,("ИГРОК 2" if g.duel else "СОПЕРНИК   •   ИИ")+"   /   "+TITLES[second].upper(),109,391,18,CYAN,"left")
     active = 3 if g.duel else 2
-    for i,r in enumerate(buttons("setup")):
+    for i,r in enumerate(buttons("setup", g.pick_page)):
+        if not r.w:
+            continue
         focused=i==g.sel
         if i in SLOTS:
             row,col=selection_at(i)
-            num=g.pick_page*5+col
-            if num>=len(SIDES):
-                continue
-            key=SIDES[num]
+            key=PAGES[g.pick_page][col]
             selected=key==(g.first if not row else second)
             edge=WHITE if focused else CYAN if selected else "#794c6d"
             frame(s,*r,"#15404c" if selected else "#30203e",edge,10)
@@ -429,13 +459,16 @@ def setup(s, g):
                 s.set_clip((r.x+6,r.y+4,r.w-12,112))
                 for k in range(10,0,-1):
                     dot(s,mix("#15404c" if selected else "#30203e",COLORS[key],.027*(11-k)),r.centerx,r.y+68,7*k)
-                actor(s,key,r.centerx,r.y+76,g.time if selected else 0,1.14 if key!="worm" else 1,1 if col<3 else -1)
+                size = {"worm": 1, "leto": 0.85}.get(key, 1.14)
+                actor(s,key,r.centerx,r.y+76,g.time if selected else 0,size,1 if col<3 else -1)
                 s.set_clip(old)
                 line(s,edge,(r.x+6,r.y+116),(r.right-7,r.y+116))
-                title=PROFILES[key][1] if key in PROFILES else ("Арракис","Человечество","XVI · Сыны Хоруса")[col]
-                text(s,title,r.centerx,r.y+170,14,WHITE)
+                title=PROFILES[key][1] if key in PROFILES else {"worm":"Арракис","emperor":"Человечество","horus":"XVI · Сыны Хоруса"}[key]
+                size = next(n for n in (14,13,12,11,10) if font(n).size(title)[0] <= r.w-12)
+                text(s,title,r.centerx,r.y+170,size,WHITE)
             ty=r.y+(139 if not row else 23)
-            text(s,TITLES[key],r.centerx,ty,21,COLORS[key])
+            size = 21 if font(21).size(TITLES[key])[0] <= r.w-32 else 18
+            text(s,TITLES[key],r.centerx,ty,size,COLORS[key])
             if row:
                 text(s,f"{HP[key]} ОЗ",r.centerx,r.y+53,16,WHITE)
             if selected:
@@ -524,6 +557,10 @@ def controls(s, f):
         elif key in PROFILES:
             steps = [(tag,m[0]) for tag,m in zip(BIND,SKILLS[key])]
             style=PROFILES[key][2]
+            if key=="leto":
+                style = "Видение  •  блок восстанавливает таран"
+                if not split:
+                    steps[-1] = ("ultimate", "Золотой путь")
             if key=="vulkan":
                 style="Возрождение готово" if who.rebirth else "Возрождение потрачено"
             if key=="angron" and who.hp<who.maximum*.4:
@@ -601,6 +638,7 @@ def ending(s, f):
         "worm": "Червь остался сытым.",
         "emperor": "Планета присоединена к Империуму.",
         "horus": "Отец отвлёкся. Галактика раскололась.",
+        "leto":"Будущее пошло по Золотому пути.",
         "curze":"Ночь вынесла свой приговор.",
         "lorgar":"В песках раздалось последнее слово.",
     }.get(f.winner,"Бой окончен.")
